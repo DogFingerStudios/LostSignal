@@ -271,6 +271,7 @@ GameObject:
   - component: {fileID: 919439685}
   - component: {fileID: 919439686}
   - component: {fileID: 919439687}
+  - component: {fileID: 919439688}
   m_Layer: 0
   m_Name: Terrain (Paintable Rolling Hills)
   m_TagString: Untagged
@@ -431,6 +432,18 @@ MonoBehaviour:
   minimumWidth: 10
   maximumWidth: 50000
   trackedMarkers: []
+--- !u!114 &919439688
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 919439676}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11dbfda50f8f947fb8358b80d490232d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NodeManager
 --- !u!1 &988729358
 GameObject:
   m_ObjectHideFlags: 0
@@ -728,6 +741,10 @@ PrefabInstance:
     - target: {fileID: 1632660968447689461, guid: af30268d4ea29e347abcdf42f3b3d999, type: 3}
       propertyPath: _range
       value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 1632660968447689461, guid: af30268d4ea29e347abcdf42f3b3d999, type: 3}
+      propertyPath: NodeName
+      value: HC-XXXX
       objectReference: {fileID: 0}
     - target: {fileID: 1632660968447689461, guid: af30268d4ea29e347abcdf42f3b3d999, type: 3}
       propertyPath: _nodeName

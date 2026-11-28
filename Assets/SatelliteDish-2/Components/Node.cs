@@ -44,7 +44,7 @@ public class Node : MonoBehaviour
     // the condition of the node, representing its health or operational status
     // Value ranges from 0 (completely non-functional) to 1 (fully operational)
     private float _condition;
-    public float Condition => _condition;
+    public float Condition => _condition = 1.0f;
 
     public void Init()
     {
@@ -55,7 +55,7 @@ public class Node : MonoBehaviour
             _batteries[i] = new Battery();
         }
 
-        // NodeManager.Instance.RegisterNode(this);
+         NodeManager.Instance.RegisterNode(this);
     }
 
     void Start()
