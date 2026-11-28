@@ -14,7 +14,6 @@ public class NodeManager : MonoBehaviour
     {
         if (!_nodes.Contains(node))
         {
-            Debug.Log($"Registering node: {node.NodeName}");
             _nodes.Add(node);
         }
     }

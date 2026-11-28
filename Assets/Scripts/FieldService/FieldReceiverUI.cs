@@ -5,6 +5,7 @@ namespace KeepDriving
 {
     internal sealed class FieldReceiverUI
     {
+        enum Page { Position, Signals, Nodes }
         enum View { Waveform, Strength, Timing }
 
         // Received power and display metadata belong to the acquisition, not the transmitted packet.
@@ -50,8 +51,8 @@ namespace KeepDriving
         readonly GameObject host;
         readonly VisualElement overlay, plot;
         readonly ScrollView list;
-        readonly VisualElement signalsPage, nodesPage;
-        readonly Button signalsTab, nodesTab;
+        readonly VisualElement positionPage, signalsPage, nodesPage;
+        readonly Button positionTab, signalsTab, nodesTab;
         readonly Label reading, scale, signalHeading;
         readonly Button[] tabs = new Button[3];
         Acquisition[] signals;
@@ -83,14 +84,16 @@ namespace KeepDriving
             overlay.style.backgroundColor = new Color(0, 0, 0, .65f);
             overlay.style.display = DisplayStyle.None;
 
-            var instrument = new ScrollView(ScrollViewMode.Vertical);
+            var instrument = new VisualElement();
             instrument.style.width = Length.Percent(94);
             instrument.style.maxWidth = 760;
+            instrument.style.height = 460;
             instrument.style.maxHeight = Length.Percent(94);
             Frame(instrument, Body, 16);
             overlay.Add(instrument);
 
             var header = Row(instrument);
+            header.style.flexShrink = 0;
             var title = new VisualElement();
             header.Add(title);
             AddLabel(title, "HCA FIELD RECEIVER", 23, Ink, true);
@@ -99,39 +102,50 @@ namespace KeepDriving
 
             var pageTabs = Row(instrument);
             pageTabs.style.justifyContent = Justify.FlexStart;
-            pageTabs.style.marginTop = 12;
-            signalsTab = AddButton(pageTabs, "Position & Signals", () => ShowPage(false));
-            nodesTab = AddButton(pageTabs, "Horizon Chain Nodes", () => ShowPage(true));
+            pageTabs.style.marginTop = 8;
+            pageTabs.style.marginBottom = 8;
+            pageTabs.style.flexShrink = 0;
+            positionTab = AddButton(pageTabs, "Position", () => ShowPage(Page.Position));
+            signalsTab = AddButton(pageTabs, "Signals", () => ShowPage(Page.Signals));
+            nodesTab = AddButton(pageTabs, "Nodes", () => ShowPage(Page.Nodes));
 
-            signalsPage = new VisualElement();
-            instrument.Add(signalsPage);
+            var pageViewport = new ScrollView(ScrollViewMode.Vertical)
+            {
+                verticalScrollerVisibility = ScrollerVisibility.Hidden
+            };
+            pageViewport.style.flexGrow = 1;
+            pageViewport.style.flexBasis = 0;
+            instrument.Add(pageViewport);
+
+            positionPage = new VisualElement();
+            pageViewport.Add(positionPage);
             var fix = new VisualElement();
-            Frame(fix, Screen, 10);
-            fix.style.marginTop = 12;
-            fix.style.marginBottom = 14;
-            signalsPage.Add(fix);
+            Frame(fix, Screen, 8);
+            positionPage.Add(fix);
             var fixHeader = Row(fix);
             AddLabel(fixHeader, "CURRENT POSITION", 13, Ink, true);
             AddLabel(fixHeader, "VALID FIX", 12, Green, true);
             var coordinates = Row(fix);
-            AddMetric(coordinates, "EASTING", "128.417 km", 25);
-            AddMetric(coordinates, "NORTHING", "064.832 km", 25);
+            AddMetric(coordinates, "EASTING", "128.417 km", 21);
+            AddMetric(coordinates, "NORTHING", "064.832 km", 21);
             var metrics = Row(fix);
             AddMetric(metrics, "EST. ERROR", "±0.7 mi", 14);
             AddMetric(metrics, "REFERENCES", "3 nodes", 14);
             AddMetric(metrics, "FIX QUALITY", "GOOD", 14);
 
+            signalsPage = new VisualElement();
+            pageViewport.Add(signalsPage);
             var diagnostics = Row(signalsPage);
-            var acquisitions = new VisualElement { style = { flexGrow = 1, flexBasis = 260, marginRight = 12 } };
+            var acquisitions = new VisualElement { style = { flexGrow = 1, flexBasis = 220, marginRight = 12 } };
             diagnostics.Add(acquisitions);
             signalHeading = AddLabel(acquisitions, "", 13, Ink, true);
             AddLabel(acquisitions, "SORTED BY SIGNAL STRENGTH", 11, Muted);
             list = new ScrollView(ScrollViewMode.Vertical);
-            list.style.height = 174;
+            list.style.height = 199;
             list.style.marginTop = 5;
             acquisitions.Add(list);
 
-            var analyzer = new VisualElement { style = { flexGrow = 1, flexBasis = 310 } };
+            var analyzer = new VisualElement { style = { flexGrow = 1, flexBasis = 260 } };
             diagnostics.Add(analyzer);
             AddLabel(analyzer, "SIGNAL ANALYZER", 13, Ink, true);
             var tabRow = Row(analyzer);
@@ -144,30 +158,32 @@ namespace KeepDriving
             }
             reading = AddLabel(analyzer, "", 12, Ink);
             plot = new VisualElement();
-            plot.style.height = 126;
+            plot.style.height = 138;
             Frame(plot, Screen, 0);
             plot.generateVisualContent += DrawPlot;
             analyzer.Add(plot);
             scale = AddLabel(analyzer, "", 11, Muted);
 
             nodesPage = new VisualElement();
-            nodesPage.style.marginTop = 12;
-            instrument.Add(nodesPage);
+            pageViewport.Add(nodesPage);
             BuildNodeDirectory(nodesPage);
-            ShowPage(false);
+            ShowPage(Page.Position);
 
             var footer = Row(instrument);
-            footer.style.marginTop = 12;
+            footer.style.marginTop = 8;
+            footer.style.flexShrink = 0;
             AddLabel(footer, "HCA / FIELD SYSTEMS / R8", 11, Muted);
             AddLabel(footer, "I / ESC  CLOSE", 11, Muted);
         }
 
-        void ShowPage(bool showNodes)
+        void ShowPage(Page page)
         {
-            signalsPage.style.display = showNodes ? DisplayStyle.None : DisplayStyle.Flex;
-            nodesPage.style.display = showNodes ? DisplayStyle.Flex : DisplayStyle.None;
-            MarkSelected(signalsTab, !showNodes);
-            MarkSelected(nodesTab, showNodes);
+            positionPage.style.display = page == Page.Position ? DisplayStyle.Flex : DisplayStyle.None;
+            signalsPage.style.display = page == Page.Signals ? DisplayStyle.Flex : DisplayStyle.None;
+            nodesPage.style.display = page == Page.Nodes ? DisplayStyle.Flex : DisplayStyle.None;
+            MarkSelected(positionTab, page == Page.Position);
+            MarkSelected(signalsTab, page == Page.Signals);
+            MarkSelected(nodesTab, page == Page.Nodes);
         }
 
         static void BuildNodeDirectory(VisualElement page)
@@ -183,7 +199,7 @@ namespace KeepDriving
             var directory = new ScrollView(ScrollViewMode.Vertical);
             directory.style.flexGrow = 1;
             directory.style.flexBasis = 165;
-            directory.style.height = 240;
+            directory.style.height = 222;
             directory.style.marginRight = 12;
             columns.Add(directory);
 
@@ -257,7 +273,7 @@ namespace KeepDriving
             selected = 0;
             view = View.Waveform;
             list.scrollOffset = Vector2.zero;
-            ShowPage(false);
+            ShowPage(Page.Position);
             IsOpen = true;
             overlay.style.display = DisplayStyle.Flex;
             RefreshAnalyzer();
