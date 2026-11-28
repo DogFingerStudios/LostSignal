@@ -177,7 +177,11 @@ namespace KeepDriving
             AttachRoutes(_spawn.Tile, _startingTerrain, carveStartingTerrain: true);
             InstallWoodland(_startingTerrain, startingTrees);
             InstallGrassland(_startingTerrain, startingGrass);
-            InstallSites(_spawn.Tile, _startingTerrain);
+            foreach (var key in _sites.Keys)
+            {
+                _tiles.TryGetValue(key, out var terrain);
+                InstallSites(key, terrain);
+            }
         }
 
         public Vector3 SpawnPosition => GetSpawnPosition(Vector2.zero, 1f);
@@ -599,16 +603,25 @@ namespace KeepDriving
             if (!_sites.TryGetValue(key, out var points)) return;
             foreach (var point in points)
             {
-                if (_dishes.ContainsKey(point.Id)) continue;
+                float x = (float)(point.East - key.x * TileSize), z = (float)(point.North - key.y * TileSize);
+                Vector3 position = terrain
+                    ? terrain.GetPosition() + new Vector3(x, terrain.terrainData.GetInterpolatedHeight(x / TileSize, z / TileSize), z)
+                    : _origin + TileOffset(key - _originTile) + new Vector3(x, SampleGround(point.East, point.North) - _origin.y, z);
+
+                // Sites already exist when their terrain tiles stream in. Settle them on the finished terrain.
+                if (_dishes.TryGetValue(point.Id, out var existing))
+                {
+                    if (existing && terrain)
+                        existing.transform.position = position;
+                    continue;
+                }
+
                 if (!_sitesRoot)
                 {
                     _sitesRoot = new GameObject("Authored map sites");
                     SceneManager.MoveGameObjectToScene(_sitesRoot, gameObject.scene);
                 }
 
-                float x = (float)(point.East - key.x * TileSize), z = (float)(point.North - key.y * TileSize);
-                float height = terrain.terrainData.GetInterpolatedHeight(x / TileSize, z / TileSize);
-                Vector3 position = terrain.GetPosition() + new Vector3(x, height, z);
                 Node dish = Instantiate(satelliteDish, position, Quaternion.Euler(0, point.Heading, 0), _sitesRoot.transform);
                 Console.WriteLine($"Spawned map site {point.Name} at {position} with heading {point.Heading}");
                 dish.NodeName = point.Name;

@@ -14,11 +14,21 @@ namespace KeepDriving
             public readonly string Label, Detail;
             public readonly float ReceivedDbm;
 
-            public Acquisition(string label, string detail, float receivedDbm, double frequencyHz, double transmitTimeMs)
+            //public Acquisition(string label, string detail, float receivedDbm, double frequencyHz, double transmitTimeMs)
+            //{
+            //    Packet = new NodeSignal { FrequencyHz = frequencyHz, TransmitTimeMs = transmitTimeMs, PowerDbm = 40 };
+            //    Label = label;
+            //    Detail = detail;
+            //    ReceivedDbm = receivedDbm;
+            //}
+
+            public Acquisition(Node node, string detail, float receivedDbm, double frequencyHz, double transmitTimeMs)
             {
                 Packet = new NodeSignal { FrequencyHz = frequencyHz, TransmitTimeMs = transmitTimeMs, PowerDbm = 40 };
-                Label = label;
-                Detail = detail;
+                Label = node.NodeName;
+                Detail = "This is a detail";
+                //Label = label;
+                //Detail = detail;
                 ReceivedDbm = receivedDbm;
             }
         }
@@ -30,10 +40,18 @@ namespace KeepDriving
         static readonly Color Edge = new(.29f, .40f, .35f);
         static readonly Color Body = new(.09f, .16f, .14f);
 
+        //static readonly (string Name, int RangeKm, int BatteryCount)[] MockNodes =
+        //{
+        //    ("HC-009", 18, 2), ("HC-017", 24, 3), ("HC-6666", 16, 2),
+        //    ("HC-031", 12, 1), ("HC-042", 21, 3), ("HC-056", 15, 2)
+        //};
+
         readonly PanelSettings settings;
         readonly GameObject host;
         readonly VisualElement overlay, plot;
         readonly ScrollView list;
+        readonly VisualElement signalsPage, nodesPage;
+        readonly Button signalsTab, nodesTab;
         readonly Label reading, scale, signalHeading;
         readonly Button[] tabs = new Button[3];
         Acquisition[] signals;
@@ -79,11 +97,19 @@ namespace KeepDriving
             AddLabel(title, "MODEL R-8  |  HORIZON CHAIN AUTHORITY", 11, Muted);
             AddLabel(header, "ONLINE", 12, Green, true);
 
+            var pageTabs = Row(instrument);
+            pageTabs.style.justifyContent = Justify.FlexStart;
+            pageTabs.style.marginTop = 12;
+            signalsTab = AddButton(pageTabs, "Position & Signals", () => ShowPage(false));
+            nodesTab = AddButton(pageTabs, "Horizon Chain Nodes", () => ShowPage(true));
+
+            signalsPage = new VisualElement();
+            instrument.Add(signalsPage);
             var fix = new VisualElement();
             Frame(fix, Screen, 10);
             fix.style.marginTop = 12;
             fix.style.marginBottom = 14;
-            instrument.Add(fix);
+            signalsPage.Add(fix);
             var fixHeader = Row(fix);
             AddLabel(fixHeader, "CURRENT POSITION", 13, Ink, true);
             AddLabel(fixHeader, "VALID FIX", 12, Green, true);
@@ -95,7 +121,7 @@ namespace KeepDriving
             AddMetric(metrics, "REFERENCES", "3 nodes", 14);
             AddMetric(metrics, "FIX QUALITY", "GOOD", 14);
 
-            var diagnostics = Row(instrument);
+            var diagnostics = Row(signalsPage);
             var acquisitions = new VisualElement { style = { flexGrow = 1, flexBasis = 260, marginRight = 12 } };
             diagnostics.Add(acquisitions);
             signalHeading = AddLabel(acquisitions, "", 13, Ink, true);
@@ -124,15 +150,92 @@ namespace KeepDriving
             analyzer.Add(plot);
             scale = AddLabel(analyzer, "", 11, Muted);
 
+            nodesPage = new VisualElement();
+            nodesPage.style.marginTop = 12;
+            instrument.Add(nodesPage);
+            BuildNodeDirectory(nodesPage);
+            ShowPage(false);
+
             var footer = Row(instrument);
             footer.style.marginTop = 12;
             AddLabel(footer, "HCA / FIELD SYSTEMS / R8", 11, Muted);
             AddLabel(footer, "I / ESC  CLOSE", 11, Muted);
         }
 
+        void ShowPage(bool showNodes)
+        {
+            signalsPage.style.display = showNodes ? DisplayStyle.None : DisplayStyle.Flex;
+            nodesPage.style.display = showNodes ? DisplayStyle.Flex : DisplayStyle.None;
+            MarkSelected(signalsTab, !showNodes);
+            MarkSelected(nodesTab, showNodes);
+        }
+
+        static void BuildNodeDirectory(VisualElement page)
+        {
+            var nodes = NodeManager.Instance.Nodes;
+            var header = Row(page);
+            AddLabel(header, "REGISTERED NODES", 13, Ink, true);
+            AddLabel(header, $"{nodes.Count} example nodes", 11, Muted);
+
+            var columns = Row(page);
+            columns.style.alignItems = Align.FlexStart;
+            columns.style.marginTop = 8;
+            var directory = new ScrollView(ScrollViewMode.Vertical);
+            directory.style.flexGrow = 1;
+            directory.style.flexBasis = 165;
+            directory.style.height = 240;
+            directory.style.marginRight = 12;
+            columns.Add(directory);
+
+            var details = new VisualElement();
+            details.style.flexGrow = 2;
+            details.style.flexBasis = 220;
+            Frame(details, Screen, 10);
+            columns.Add(details);
+
+            var heading = AddLabel(details, "Select a node to view its details.", 13, Ink, true);
+            var fields = Row(details);
+            fields.style.marginTop = 8;
+            fields.style.display = DisplayStyle.None;
+            Label range = AddMetric(fields, "SIGNAL RANGE", "", 14);
+            Label batteries = AddMetric(fields, "BATTERY COUNT", "", 14);
+
+            var buttons = new Button[nodes.Count];
+            for (int index = 0; index < nodes.Count; index++)
+            {
+                int selection = index;
+                var node = nodes[index];
+                var button = AddButton(directory, node.NodeName, () =>
+                {
+                    for (int row = 0; row < buttons.Length; row++)
+                        MarkSelected(buttons[row], row == selection);
+                    heading.text = node.NodeName;
+                    range.text = $"{node.Range} km";
+                    batteries.text = node.BatteryCount.ToString();
+                    fields.style.display = DisplayStyle.Flex;
+                });
+                button.style.minHeight = 33;
+                button.style.unityTextAlign = TextAnchor.MiddleLeft;
+                MarkSelected(button, false);
+                buttons[index] = button;
+            }
+        }
+
+        Acquisition[] GetAcquisitions()
+        {
+            var nodes = NodeManager.Instance.Nodes;
+            var acquisitions = new Acquisition[nodes.Count];
+            for (int index = 0; index < nodes.Count; index++)
+            {
+                var node = nodes[index];
+                acquisitions[index] = new Acquisition(node, "This is a detail", -40 - 5 * index, 86.2e3 + 3.2e3 * index, 1 + 2 * index);
+            }
+            return acquisitions;
+        }
+
         public void Open()
         {
-            signals = CreateStubAcquisitions();
+            signals = GetAcquisitions();
             System.Array.Sort(signals, (a, b) => b.ReceivedDbm.CompareTo(a.ReceivedDbm));
             signalHeading.text = $"ACQUIRED SIGNALS ({signals.Length})";
             list.Clear();
@@ -154,6 +257,7 @@ namespace KeepDriving
             selected = 0;
             view = View.Waveform;
             list.scrollOffset = Vector2.zero;
+            ShowPage(false);
             IsOpen = true;
             overlay.style.display = DisplayStyle.Flex;
             RefreshAnalyzer();
@@ -171,15 +275,15 @@ namespace KeepDriving
             Object.Destroy(settings);
         }
 
-        static Acquisition[] CreateStubAcquisitions() => new[]
-        {
-            new Acquisition("HC-017", "Fix reference", -43, 86.2e3, 1),
-            new Acquisition("HC-009", "Fix reference", -52, 89.4e3, 4),
-            new Acquisition("Unregistered pulse detected", "Unknown source / phase stable", -58, 92.7e3, 7),
-            new Acquisition("HC-024", "Fix reference", -61, 96.1e3, 10),
-            new Acquisition("HC-031", "Acquired", -73, 99.5e3, 13),
-            new Acquisition("HC-046", "Acquired", -86, 103.0e3, 16)
-        };
+        //static Acquisition[] CreateStubAcquisitions() => new[]
+        //{
+        //    new Acquisition("HC-017", "Fix reference", -43, 86.2e3, 1),
+        //    new Acquisition("HC-009", "Fix reference", -52, 89.4e3, 4),
+        //    new Acquisition("Unregistered pulse detected", "Unknown source / phase stable", -58, 92.7e3, 7),
+        //    new Acquisition("HC-024", "Fix reference", -61, 96.1e3, 10),
+        //    new Acquisition("HC-031", "Acquired", -73, 99.5e3, 13),
+        //    new Acquisition("HC-046", "Acquired", -86, 103.0e3, 16)
+        //};
 
         void RefreshAnalyzer()
         {
@@ -281,13 +385,13 @@ namespace KeepDriving
             return row;
         }
 
-        static void AddMetric(VisualElement row, string caption, string value, int size)
+        static Label AddMetric(VisualElement row, string caption, string value, int size)
         {
             var metric = new VisualElement();
             metric.style.marginRight = 12;
             row.Add(metric);
             AddLabel(metric, caption, 11, Muted);
-            AddLabel(metric, value, size, Ink, true);
+            return AddLabel(metric, value, size, Ink, true);
         }
 
         static Label AddLabel(VisualElement parent, string text, int size, Color color, bool bold = false)
