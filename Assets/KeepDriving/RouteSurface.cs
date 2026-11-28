@@ -35,12 +35,18 @@ namespace KeepDriving
         {
             public readonly Vector2 LeftStart, LeftEnd, RightEnd, RightStart;
 
-            public Ribbon(Vector2 start, Vector2 end, Vector2 startSide, Vector2 endSide)
+            public readonly float LeftDistance, RightDistance, HalfWidth;
+
+            public Ribbon(Vector2 start, Vector2 end, Vector2 startSide, Vector2 endSide,
+                float leftDistance, float rightDistance, float halfWidth)
             {
                 LeftStart = start + startSide;
                 LeftEnd = end + endSide;
                 RightEnd = end - endSide;
                 RightStart = start - startSide;
+                LeftDistance = leftDistance;
+                RightDistance = rightDistance;
+                HalfWidth = halfWidth;
             }
         }
 
@@ -129,7 +135,9 @@ namespace KeepDriving
                     {
                         float center = 1f - (2f * strip + 1f) / strips;
                         Index(new Ribbon(first + firstSide * center, last + lastSide * center,
-                            firstSide / strips, lastSide / strips));
+                            firstSide / strips, lastSide / strips,
+                            width * (.5f - strip / (float)strips),
+                            width * (.5f - (strip + 1) / (float)strips), width * .5f));
                     }
                 }
             }
@@ -313,6 +321,9 @@ namespace KeepDriving
             var indices = new List<int>();
             var polygon = new List<Vector2>(8);
             var clipped = new List<Vector2>(8);
+            var lateral = textured ? new List<float>(8) : null;
+            var clippedLateral = textured ? new List<float>(8) : null;
+            var edges = textured ? new List<Vector2>() : null;
             var origin = new Vector2(key.x * TileSize, key.y * TileSize);
             foreach (var ribbon in ribbons)
             {
@@ -322,16 +333,29 @@ namespace KeepDriving
                 polygon.Add(ribbon.RightEnd - origin);
                 polygon.Add(ribbon.RightStart - origin);
 
-                Clip(polygon, clipped, 0, 0, true);
-                Clip(clipped, polygon, 0, TileSize, false);
-                Clip(polygon, clipped, 1, 0, true);
-                Clip(clipped, polygon, 1, TileSize, false);
+                if (textured)
+                {
+                    lateral.Clear();
+                    lateral.Add(ribbon.LeftDistance);
+                    lateral.Add(ribbon.LeftDistance);
+                    lateral.Add(ribbon.RightDistance);
+                    lateral.Add(ribbon.RightDistance);
+                }
+
+                Clip(polygon, clipped, 0, 0, true, lateral, clippedLateral);
+                Clip(clipped, polygon, 0, TileSize, false, clippedLateral, lateral);
+                Clip(polygon, clipped, 1, 0, true, lateral, clippedLateral);
+                Clip(clipped, polygon, 1, TileSize, false, clippedLateral, lateral);
                 if (polygon.Count < 3) continue;
 
                 int start = vertices.Count;
                 foreach (var point in polygon)
                     vertices.Add(new Vector3(point.x,
                         terrain.GetInterpolatedHeight(point.x / TileSize, point.y / TileSize) + _heightOffset, point.y));
+                if (textured)
+                    foreach (float distance in lateral)
+                        edges.Add(new Vector2(distance, ribbon.HalfWidth));
+
                 for (int i = 1; i + 1 < polygon.Count; i++)
                 {
                     indices.Add(start);
@@ -352,30 +376,42 @@ namespace KeepDriving
                 foreach (var vertex in vertices)
                     uv.Add(origin + new Vector2(vertex.x, vertex.z));
                 mesh.SetUVs(0, uv);
+                mesh.SetUVs(1, edges);
                 mesh.RecalculateNormals();
                 mesh.RecalculateTangents();
             }
             return mesh;
         }
 
-        internal static void Clip(List<Vector2> input, List<Vector2> output, int axis, float edge, bool keepAbove)
+        internal static void Clip(List<Vector2> input, List<Vector2> output, int axis, float edge, bool keepAbove,
+            List<float> inputLateral = null, List<float> outputLateral = null)
         {
             output.Clear();
+            outputLateral?.Clear();
             if (input.Count == 0) return;
             Vector2 previous = input[input.Count - 1];
             bool previousInside = keepAbove ? previous[axis] >= edge : previous[axis] <= edge;
-            foreach (var current in input)
+            int previousIndex = input.Count - 1;
+            for (int i = 0; i < input.Count; i++)
             {
+                Vector2 current = input[i];
                 bool inside = keepAbove ? current[axis] >= edge : current[axis] <= edge;
                 if (inside != previousInside)
                 {
-                    var intersection = Vector2.Lerp(previous, current, (edge - previous[axis]) / (current[axis] - previous[axis]));
+                    float t = (edge - previous[axis]) / (current[axis] - previous[axis]);
+                    var intersection = Vector2.Lerp(previous, current, t);
                     intersection[axis] = edge;
                     output.Add(intersection);
+                    outputLateral?.Add(Mathf.Lerp(inputLateral[previousIndex], inputLateral[i], t));
                 }
 
-                if (inside) output.Add(current);
+                if (inside)
+                {
+                    output.Add(current);
+                    outputLateral?.Add(inputLateral[i]);
+                }
                 previous = current;
+                previousIndex = i;
                 previousInside = inside;
             }
         }
