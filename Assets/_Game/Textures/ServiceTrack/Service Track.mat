@@ -58,7 +58,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _BumpScale: 0.8
-    - _EdgeFeather: 0.5
+    - _EdgeFeather: 1
     - _Metallic: 0
     - _Parallax: 0.010
     - _Smoothness: 0.65

@@ -11,7 +11,7 @@ Shader "Keep Driving/Route Edge Lit"
         _Smoothness("Smoothness", Range(0, 1)) = 1
         _ParallaxMap("Height Map", 2D) = "black" {}
         _Parallax("Parallax", Range(0, 0.08)) = 0.01
-        _EdgeFeather("Edge Fade Width (m)", Range(0.05, 2)) = 0.5
+        _EdgeFeather("Edge Fade Width (m)", Range(0.05, 2)) = 1.0
     }
 
     SubShader
@@ -50,7 +50,13 @@ Shader "Keep Driving/Route Edge Lit"
 
             float HashCell(float2 cell)
             {
-                return frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+                // Mix the integer map cell so noise stays stable at large eastings and northings.
+                uint2 index = asuint(int2(cell));
+                uint hash = (index.x * 1664525u) ^ (index.y * 1013904223u);
+                hash ^= hash >> 16;
+                hash *= 0x7feb352du;
+                hash ^= hash >> 15;
+                return float(hash & 0xffffu) / 65535.0;
             }
 
             float RouteNoise(float2 samplePosition)
@@ -64,10 +70,16 @@ Shader "Keep Driving/Route Edge Lit"
 
             half4 RouteFragment(Varyings input, float4 route : TEXCOORD11) : SV_Target
             {
-                float distanceToEdge = route.y - abs(route.x);
-                float width = min(_EdgeFeather * lerp(0.7, 1.3, RouteNoise(route.zw * 1.6)), route.y * 0.85);
-                float profile = lerp(0.75, 1.35, RouteNoise(route.zw * 3.7));
-                float opacity = pow(smoothstep(0.0, width, distanceToEdge), profile);
+                // The mesh supplies signed lateral distance and half-width in meters.
+                float distanceToEdge = max(0.0, route.y - abs(route.x));
+                float widthNoise = RouteNoise(route.zw * 1.25);
+                float fadeWidth = min(_EdgeFeather * lerp(0.8, 1.2, widthNoise), route.y);
+                // Fully reveal the terrain along the outer lip, even at grazing angles.
+                float clearEdge = min(0.05, fadeWidth * 0.1);
+                float progress = smoothstep(clearEdge, fadeWidth, distanceToEdge);
+                float grain = RouteNoise(route.zw * 5.0);
+                float profile = lerp(1.2, 2.2, grain);
+                float opacity = pow(progress, profile);
                 clip(opacity - 0.001);
                 half4 color;
                 LitPassFragment(input, color);
