@@ -7,6 +7,7 @@ namespace KeepDriving
     {
         enum Page { Position, Signals, Nodes }
         enum View { Waveform, Strength, Timing }
+        enum SortField { Name, Strength }
 
         // Received power and display metadata belong to the acquisition, not the transmitted packet.
         readonly struct Acquisition
@@ -57,6 +58,9 @@ namespace KeepDriving
         readonly Button[] tabs = new Button[3];
         Acquisition[] signals;
         Button[] signalButtons;
+        readonly (Label Up, Label Down) nameArrows, strengthArrows;
+        SortField sortField = SortField.Strength;
+        bool ascending;
         int selected;
         View view;
 
@@ -139,11 +143,22 @@ namespace KeepDriving
             var acquisitions = new VisualElement { style = { flexGrow = 1, flexBasis = 220, marginRight = 12 } };
             diagnostics.Add(acquisitions);
             signalHeading = AddLabel(acquisitions, "", 13, Ink, true);
-            AddLabel(acquisitions, "SORTED BY SIGNAL STRENGTH", 11, Muted);
+            var sortHeader = Row(acquisitions);
+            sortHeader.style.flexWrap = Wrap.NoWrap;
+            sortHeader.style.height = 24;
+            Frame(sortHeader, Screen, 0);
+            const int signalInset = 10;
+            sortHeader.style.paddingLeft = signalInset - 1;
+            sortHeader.style.paddingRight = signalInset - 1;
+            nameArrows = AddSortHeader(sortHeader, "NAME", SortField.Name, Justify.FlexStart);
+            strengthArrows = AddSortHeader(sortHeader, "STRENGTH", SortField.Strength, Justify.FlexEnd);
             list = new ScrollView(ScrollViewMode.Vertical);
             list.style.height = 199;
-            list.style.marginTop = 5;
+            list.style.backgroundColor = Screen;
             acquisitions.Add(list);
+            list.contentViewport.RegisterCallback<GeometryChangedEvent>(evt =>
+                sortHeader.style.paddingRight = signalInset - 1 + Mathf.Max(0, list.layout.width - evt.newRect.width));
+            StyleSignalScroller(list.verticalScroller);
 
             var analyzer = new VisualElement { style = { flexGrow = 1, flexBasis = 260 } };
             diagnostics.Add(analyzer);
@@ -237,6 +252,21 @@ namespace KeepDriving
             }
         }
 
+        static void StyleSignalScroller(Scroller scroller)
+        {
+            scroller.style.backgroundColor = Body;
+            foreach (var arrow in new[] { scroller.lowButton, scroller.highButton })
+                arrow.style.unityBackgroundImageTintColor = new Color(.48f, .63f, .55f);
+
+            var dragger = scroller.slider.Q(className: "unity-base-slider__dragger");
+            if (dragger != null)
+                dragger.style.unityBackgroundImageTintColor = new Color(.56f, .74f, .64f);
+
+            var tracker = scroller.slider.Q(className: "unity-base-slider__tracker");
+            if (tracker != null)
+                tracker.style.unityBackgroundImageTintColor = Edge;
+        }
+
         Acquisition[] GetAcquisitions()
         {
             var nodes = NodeManager.Instance.Nodes;
@@ -249,10 +279,82 @@ namespace KeepDriving
             return acquisitions;
         }
 
+        (Label Up, Label Down) AddSortHeader(VisualElement parent, string title, SortField field, Justify alignment)
+        {
+            var button = new Button(() =>
+            {
+                ascending = sortField == field ? !ascending : field == SortField.Name;
+                sortField = field;
+                ApplySignalSort(selectFirst: false);
+            });
+            var style = button.style;
+            style.backgroundColor = Color.clear;
+            style.borderTopWidth = style.borderBottomWidth = style.borderLeftWidth = style.borderRightWidth = 0;
+            style.marginTop = style.marginBottom = style.marginLeft = style.marginRight = 0;
+            style.paddingTop = style.paddingBottom = style.paddingLeft = style.paddingRight = 0;
+            style.minHeight = 0;
+            style.flexDirection = FlexDirection.Row;
+            style.alignItems = Align.Center;
+            style.justifyContent = alignment;
+            style.flexGrow = 1;
+            button.RegisterCallback<FocusEvent>(_ => style.backgroundColor = Screen);
+            button.RegisterCallback<BlurEvent>(_ => style.backgroundColor = Color.clear);
+            parent.Add(button);
+            AddLabel(button, title, 9, Ink, true);
+            var up = AddLabel(button, "▲", 8, Muted);
+            var down = AddLabel(button, "▼", 8, Muted);
+            up.style.marginLeft = 3;
+            down.style.marginLeft = 0;
+            return (up, down);
+        }
+
+        void ApplySignalSort(bool selectFirst)
+        {
+            var order = new int[signals.Length];
+            for (int index = 0; index < order.Length; index++)
+                order[index] = index;
+            System.Array.Sort(order, (left, right) =>
+            {
+                var a = signals[left];
+                var b = signals[right];
+                int comparison = sortField == SortField.Name
+                    ? CompareSignalNames(a.Label, b.Label)
+                    : a.ReceivedDbm.CompareTo(b.ReceivedDbm);
+                return comparison == 0 ? left.CompareTo(right) : ascending ? comparison : -comparison;
+            });
+            foreach (int index in order)
+                signalButtons[index].BringToFront();
+            if (selectFirst && order.Length > 0)
+                selected = order[0];
+            list.scrollOffset = Vector2.zero;
+            nameArrows.Up.style.color = sortField == SortField.Name && ascending ? Green : Muted;
+            nameArrows.Down.style.color = sortField == SortField.Name && !ascending ? Green : Muted;
+            strengthArrows.Up.style.color = sortField == SortField.Strength && ascending ? Green : Muted;
+            strengthArrows.Down.style.color = sortField == SortField.Strength && !ascending ? Green : Muted;
+        }
+
+        static int CompareSignalNames(string a, string b)
+        {
+            bool aNumbered = TryReadNodeNumber(a, out int aNumber);
+            bool bNumbered = TryReadNodeNumber(b, out int bNumber);
+            if (aNumbered && bNumbered && aNumber != bNumber)
+                return aNumber.CompareTo(bNumber);
+            if (aNumbered != bNumbered)
+                return aNumbered ? -1 : 1;
+            return System.StringComparer.OrdinalIgnoreCase.Compare(a, b);
+        }
+
+        static bool TryReadNodeNumber(string name, out int number)
+        {
+            number = 0;
+            return name != null && name.StartsWith("HC-", System.StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(name.Substring(3), out number);
+        }
+
         public void Open()
         {
             signals = GetAcquisitions();
-            System.Array.Sort(signals, (a, b) => b.ReceivedDbm.CompareTo(a.ReceivedDbm));
+
             signalHeading.text = $"ACQUIRED SIGNALS ({signals.Length})";
             list.Clear();
             signalButtons = new Button[signals.Length];
@@ -264,13 +366,26 @@ namespace KeepDriving
                 button.style.flexDirection = FlexDirection.Row;
                 button.style.justifyContent = Justify.SpaceBetween;
                 button.style.alignItems = Align.Center;
-                button.style.minHeight = 36;
+                var rowStyle = button.style;
+                rowStyle.height = 30;
+                rowStyle.minHeight = 30;
+                rowStyle.flexShrink = 0;
+                rowStyle.marginTop = rowStyle.marginBottom = rowStyle.marginLeft = rowStyle.marginRight = 0;
+                rowStyle.paddingTop = rowStyle.paddingBottom = 0;
+                rowStyle.paddingLeft = 8;
+                rowStyle.paddingRight = 10;
+                rowStyle.borderTopWidth = rowStyle.borderRightWidth = 0;
+                rowStyle.borderLeftWidth = 2;
+                rowStyle.borderBottomWidth = 1;
+                rowStyle.borderBottomColor = new Color(Edge.r, Edge.g, Edge.b, .55f);
+                rowStyle.borderTopLeftRadius = rowStyle.borderTopRightRadius = 0;
+                rowStyle.borderBottomLeftRadius = rowStyle.borderBottomRightRadius = 0;
                 var name = AddLabel(button, signal.Label, 12, Ink);
                 name.style.flexShrink = 1;
                 AddLabel(button, $"{signal.ReceivedDbm:0} dBm", 11, Muted).style.flexShrink = 0;
                 signalButtons[index] = button;
             }
-            selected = 0;
+            ApplySignalSort(selectFirst: true);
             view = View.Waveform;
             list.scrollOffset = Vector2.zero;
             ShowPage(Page.Position);
@@ -304,9 +419,21 @@ namespace KeepDriving
         void RefreshAnalyzer()
         {
             for (int index = 0; index < signalButtons.Length; index++)
-                MarkSelected(signalButtons[index], index == selected);
+            {
+                bool active = index == selected;
+                var row = signalButtons[index];
+                row.style.backgroundColor = active ? new Color(.18f, .33f, .25f) : Screen;
+                row.style.borderLeftColor = active ? Green : Color.clear;
+            }
             for (int index = 0; index < tabs.Length; index++)
                 MarkSelected(tabs[index], index == (int)view);
+            if (signals.Length == 0)
+            {
+                reading.text = "No acquired signals";
+                scale.text = "";
+                plot.MarkDirtyRepaint();
+                return;
+            }
             var signal = signals[selected];
             reading.text = $"{signal.Label}  |  {signal.Detail}";
             scale.text = view switch
@@ -321,7 +448,7 @@ namespace KeepDriving
         void DrawPlot(MeshGenerationContext context)
         {
             var bounds = plot.contentRect;
-            if (!IsOpen || bounds.width <= 0 || bounds.height <= 0) return;
+            if (!IsOpen || signals.Length == 0 || bounds.width <= 0 || bounds.height <= 0) return;
             var painter = context.painter2D;
             painter.strokeColor = Edge;
             painter.lineWidth = 1;
