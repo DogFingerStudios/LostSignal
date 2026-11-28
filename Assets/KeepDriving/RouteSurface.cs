@@ -306,7 +306,7 @@ namespace KeepDriving
             map.xMin + (point.x - world.xMin) * map.width / world.width,
             map.yMax - (point.y - world.yMin) * map.height / world.height);
 
-        public Mesh BuildTile(Vector2Int key, TerrainData terrain)
+        public Mesh BuildTile(Vector2Int key, TerrainData terrain, bool textured = false)
         {
             if (!_tiles.TryGetValue(key, out var ribbons)) return null;
             var vertices = new List<Vector3>();
@@ -345,6 +345,16 @@ namespace KeepDriving
             if (vertices.Count > ushort.MaxValue) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetTriangles(indices, 0);
+            if (textured)
+            {
+                // Use map coordinates so adjacent tiles sample the same part of the texture.
+                var uv = new List<Vector2>(vertices.Count);
+                foreach (var vertex in vertices)
+                    uv.Add(origin + new Vector2(vertex.x, vertex.z));
+                mesh.SetUVs(0, uv);
+                mesh.RecalculateNormals();
+                mesh.RecalculateTangents();
+            }
             return mesh;
         }
 
