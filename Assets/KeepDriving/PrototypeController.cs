@@ -404,7 +404,7 @@ namespace KeepDriving
                 verticalSpeed -= 20f * Time.deltaTime;
                 bool running = ShiftHeld;
                 Vector3 beforeMove = player.transform.position;
-                player.Move((movement * (running ? WalkSpeed * 1.7f : WalkSpeed) + Vector3.up * verticalSpeed) * Time.deltaTime);
+                player.Move((movement * (running ? WalkSpeed * 1.65f : WalkSpeed) + Vector3.up * verticalSpeed) * Time.deltaTime);
                 Vector3 displacement = player.transform.position - beforeMove;
                 UpdateWalkingAnimation(displacement, running);
                 if (footsteps) footsteps.Advance(displacement, input.sqrMagnitude > 0f, player.isGrounded, running, terrainStream);
@@ -1046,7 +1046,12 @@ namespace KeepDriving
 
             if (Event.current.type == EventType.Repaint)
             {
-                if (minimap) minimap.Draw(position, driving ? car.rotation.eulerAngles.y : player.transform.eulerAngles.y);
+                if (minimap)
+                {
+                    float heading = view ? view.transform.eulerAngles.y
+                        : (driving ? car.rotation.eulerAngles.y : player.transform.eulerAngles.y);
+                    minimap.Draw(position, heading);
+                }
                 if (!driving)
                 {
                     const float radius = 2.5f;
