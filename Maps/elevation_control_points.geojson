@@ -39,7 +39,7 @@
 { "type": "Feature", "properties": { "id": "{b82b4edf-1f77-41fa-b7e0-d315581b0ae8}", "height_m": 75.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 72475.57545212, 104576.64782944 ] } },
 { "type": "Feature", "properties": { "id": "{68fb8f7c-3e86-474d-ad76-8a83340fe9b9}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74550.83295563, 105039.12472057 ] } },
 { "type": "Feature", "properties": { "id": "{9f286040-b95c-40f1-b109-e44fb17e18bd}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 73550.56586161, 106020.69523339 ] } },
-{ "type": "Feature", "properties": { "id": "{9f118014-91c0-40b2-a678-5f05343e42d9}", "height_m": 75.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75298.69620349, 103459.26360946 ] } },
+{ "type": "Feature", "properties": { "id": "{9f118014-91c0-40b2-a678-5f05343e42d9}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75298.69620349, 103459.26360946 ] } },
 { "type": "Feature", "properties": { "id": "{04679b55-a463-4fb7-87e4-d01b5f4f4ae9}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74999.55090435, 101720.48155817 ] } },
 { "type": "Feature", "properties": { "id": "{7728c3fd-b444-406e-b0ea-49c700da3949}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 73896.45261375, 100355.63113082 ] } },
 { "type": "Feature", "properties": { "id": "{8c89cfbd-51ea-4f9b-9639-856449e7c7b6}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 72145.98519922, 106401.63807527 ] } },
@@ -81,6 +81,7 @@
 { "type": "Feature", "properties": { "id": "{0e104df2-3128-43af-b693-bb51cca83e57}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75964.79885207, 100799.1774017 ] } },
 { "type": "Feature", "properties": { "id": "{4a5bea1e-41fe-4be4-8a23-27fb3b7da935}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75909.67246281, 100892.46821429 ] } },
 { "type": "Feature", "properties": { "id": "{371a4381-dbd0-4d33-b85f-f544b9dd6c63}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75833.34361615, 100975.15779817 ] } },
-{ "type": "Feature", "properties": { "id": "{efbb26ac-b34d-44e2-bb6b-e96d87e49e02}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75670.7914427, 100992.82651268 ] } }
+{ "type": "Feature", "properties": { "id": "{efbb26ac-b34d-44e2-bb6b-e96d87e49e02}", "height_m": 50.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 75670.7914427, 100992.82651268 ] } },
+{ "type": "Feature", "properties": { "id": "{dad417e5-1cd8-44bc-8ee4-4cf9a8153a31}", "height_m": 75.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74546.50502694, 98509.15820582 ] } }
 ]
 }
