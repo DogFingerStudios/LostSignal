@@ -11,7 +11,7 @@ namespace KeepDriving
 {
     internal sealed class WoodlandBiomes
     {
-        private const int CellsPerTile = 120;
+        private const int CellsPerTile = 110;
         private readonly List<Woodland> _areas = new();
         private readonly int _prefabCount;
 
