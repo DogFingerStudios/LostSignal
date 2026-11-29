@@ -38,25 +38,44 @@ namespace KeepDriving
             }
         }
 
-        public WoodlandBiomes(TextAsset asset, int prefabCount, string biomeType = "woodland", float baseDensity = BaseCellDensity)
-        {
-            _prefabCount = prefabCount;
-            using var reader = JsonReaderWriterFactory.CreateJsonReader(asset.bytes, XmlDictionaryReaderQuotas.Max);
-            var collection = XElement.Load(reader);
-            if ((string)collection.Element("type") != "FeatureCollection" || collection.Element("features") == null)
-                throw new FormatException("Expected a GeoJSON FeatureCollection for biomes.");
+        private WoodlandBiomes(int prefabCount) => _prefabCount = prefabCount;
 
-            foreach (var feature in collection.Element("features").Elements("item"))
+        public WoodlandBiomes(TextAsset asset, int prefabCount, string biomeType = "woodland", float baseDensity = BaseCellDensity)
+            : this(prefabCount)
+        {
+            ReadPolygons(asset, properties =>
             {
-                var properties = feature.Element("properties");
                 if (!string.Equals((string)properties?.Element("biome_type"), biomeType, StringComparison.OrdinalIgnoreCase))
-                    continue;
+                    return null;
 
                 string raw = (string)properties.Element("vegetation_density");
                 float density = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float value)
                     && float.IsFinite(value) ? Mathf.Max(0, value) : 1f;
                 // Increasing multipliers approach the placement grid's physical capacity.
-                float chance = 1f - Mathf.Exp(-baseDensity * density);
+                return 1f - Mathf.Exp(-baseDensity * density);
+            });
+        }
+
+        public static WoodlandBiomes ReadSiteClearings(TextAsset asset)
+        {
+            var clearings = new WoodlandBiomes(0);
+            clearings.ReadPolygons(asset, properties =>
+                string.IsNullOrWhiteSpace((string)properties?.Element("site_id")) ? null : 1f);
+            return clearings;
+        }
+
+        public bool Contains(Vector2 point) => _areas.Exists(area => area.Contains(point));
+
+        private void ReadPolygons(TextAsset asset, Func<XElement, float?> getChance)
+        {
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(asset.bytes, XmlDictionaryReaderQuotas.Max);
+            var collection = XElement.Load(reader);
+            if ((string)collection.Element("type") != "FeatureCollection" || collection.Element("features") == null)
+                throw new FormatException("Expected a GeoJSON FeatureCollection for vegetation polygons.");
+
+            foreach (var feature in collection.Element("features").Elements("item"))
+            {
+                if (getChance(feature.Element("properties")) is not float chance) continue;
                 var geometry = feature.Element("geometry");
                 var coordinates = geometry?.Element("coordinates");
                 if (coordinates == null) continue;

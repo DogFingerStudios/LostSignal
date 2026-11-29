@@ -35,8 +35,10 @@ separate row key. The World boundary is a reference polygon.
 - For sites, `heading_deg` is measured clockwise from grid north.
   Use 0 for north and 90 for east, with values in [0, 360).
 - Save a site before selecting its name in the clearing's `site_id` field.
-  The field stores the site's UUID. Use the polygon footprint to exclude
-  procedural vegetation in Unity.
+  The field stores the site's UUID. Export Site clearings as
+  `site_clearings.geojson` in EPSG:32631 and copy it into `Assets/MapData`
+  in Unity. The polygons suppress vegetation while the biome ground texture
+  remains in place.
 
 ## Setting the player spawn
 
