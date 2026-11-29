@@ -30,8 +30,9 @@ separate row key. The World boundary is a reference polygon.
 
 - Road and site vertices snap within 12 screen pixels. A route can be
   drawn as one line across multiple future Unity chunks.
-- For biomes, a blank `vegetation_density` leaves the biome default in
-  effect. Use 1.0 for normal density and 0 for no procedural vegetation.
+- Set biome `vegetation_density` between 0 and 1. Use 0 for no
+  procedural vegetation, 0.5 for half density, and 1 for full density.
+  A blank value uses 1. The biome's ground texture remains at every density.
 - For sites, `heading_deg` is measured clockwise from grid north.
   Use 0 for north and 90 for east, with values in [0, 360).
 - Save a site before selecting its name in the clearing's `site_id` field.
