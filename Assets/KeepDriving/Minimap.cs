@@ -25,14 +25,15 @@ namespace KeepDriving
         static readonly Color Rule = new(.32f, .43f, .38f);
         static readonly Color Text = new(.75f, .83f, .79f);
         static readonly Color Amber = new(1f, .71f, .31f);
+        internal static readonly Color CabinColor = new(.64f, .83f, 1f);
         static readonly Color Mint = new(.64f, 1f, .8f);
         static readonly Color Unmapped = new(.08f, .13f, .12f);
 
-        Texture2D arrow, diamond;
+        Texture2D arrow, diamond, house;
         BakedMinimap relief;
         bool spawnPrefetched;
         GUIStyle left, right;
-        readonly List<Vector3> mapSites = new();
+        readonly List<(Vector3 Position, bool IsCabin)> mapSites = new();
         Node[] nodes = System.Array.Empty<Node>();
         Vector2 center;
         float range;
@@ -135,8 +136,17 @@ namespace KeepDriving
             if (terrainStream)
             {
                 terrainStream.CollectMapSitePositions(mapSites);
-                foreach (var position in mapSites)
-                    DrawNode(position, map);
+                foreach (var (position, isCabin) in mapSites)
+                {
+                    if (isCabin)
+                    {
+                        Vector2 point = Project(position, map);
+                        if (new Rect(map.x + 8, map.y + 8, map.width - 16, map.height - 16).Contains(point))
+                            DrawIcon(house, point, 16, 0, CabinColor);
+                    }
+                    else
+                        DrawNode(position, map);
+                }
             }
 
             foreach (Node node in nodes)
@@ -173,12 +183,31 @@ namespace KeepDriving
         {
             arrow = CreateIcon("Minimap arrow", true);
             diamond = CreateIcon("Minimap node", false);
+            house = CreateHouseIcon();
             left = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold };
             left.normal.textColor = Text;
             right = new GUIStyle(left) { alignment = TextAnchor.MiddleRight };
         }
 
-        internal static Texture2D CreateIcon(string name, bool isArrow)
+        internal static Texture2D CreateIcon(string name, bool isArrow) =>
+            CreateIcon(name, (x, y) =>
+            {
+                float horizontal = Mathf.Abs(x - 15.5f);
+                return isArrow
+                    ? Mathf.Max(horizontal - (29 - y) * .53f, 5 + (12 - horizontal) * .54f - y)
+                    : horizontal + Mathf.Abs(y - 15.5f) - 13;
+            });
+
+        internal static Texture2D CreateHouseIcon() =>
+            CreateIcon("Cabin map icon", (x, y) =>
+            {
+                float horizontal = Mathf.Abs(x - 15.5f);
+                float roof = Mathf.Max(15 - y, horizontal + y - 29);
+                float walls = Mathf.Max(horizontal - 10, Mathf.Max(4 - y, y - 17));
+                return Mathf.Min(roof, walls);
+            });
+
+        private static Texture2D CreateIcon(string name, System.Func<int, int, float> distanceAt)
         {
             const int size = 32;
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
@@ -188,10 +217,7 @@ namespace KeepDriving
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
-                float horizontal = Mathf.Abs(x - 15.5f);
-                float distance = isArrow
-                    ? Mathf.Max(horizontal - (29 - y) * .53f, 5 + (12 - horizontal) * .54f - y)
-                    : horizontal + Mathf.Abs(y - 15.5f) - 13;
+                float distance = distanceAt(x, y);
                 texture.SetPixel(x, y, distance <= -3 ? Color.white
                     : distance <= 0 ? Color.black : Color.clear);
             }
@@ -223,6 +249,7 @@ namespace KeepDriving
             relief?.Dispose();
             if (arrow) Object.Destroy(arrow);
             if (diamond) Object.Destroy(diamond);
+            if (house) Object.Destroy(house);
         }
     }
 }

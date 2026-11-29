@@ -49,6 +49,7 @@ namespace KeepDriving
             public readonly string Id;
             public readonly string Name;
             public readonly float Heading;
+            public readonly bool IsCabin;
 
             public Point(Feature feature)
             {
@@ -61,6 +62,7 @@ namespace KeepDriving
                 Id = feature.properties?.id;
                 Name = feature.properties?.name;
                 Heading = feature.properties?.heading_deg ?? 0f;
+                IsCabin = feature.properties?.site_type == "Cabin";
             }
 
             public Vector2Int Tile => new Vector2Int(TileIndex(East), TileIndex(North));
@@ -118,10 +120,10 @@ namespace KeepDriving
             var assets = ReadFeatures(asset);
             foreach (var feature in assets)
             {
-                if (feature?.properties?.site_type != "Horizon Chain node") continue;
+                if (feature?.properties?.site_type is not ("Horizon Chain node" or "Cabin")) continue;
                 var point = new Point(feature);
                 if (string.IsNullOrWhiteSpace(point.Id) || string.IsNullOrWhiteSpace(point.Name) || !ids.Add(point.Id))
-                    throw new FormatException("Each Horizon Chain node needs a unique id and a name.");
+                    throw new FormatException("Each Horizon Chain node and cabin needs a unique id and a name.");
                 if (!result.TryGetValue(point.Tile, out var points))
                     result.Add(point.Tile, points = new List<Point>());
                 points.Add(point);

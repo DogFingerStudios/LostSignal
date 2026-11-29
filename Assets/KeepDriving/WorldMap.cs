@@ -30,10 +30,10 @@ namespace KeepDriving
         private static readonly Color TileOutline = new(1f, .91f, .2f);
         private static readonly Color TileGrid = new(.15f, .17f, .18f, .55f);
         private readonly HashSet<Vector2Int> _loadedTiles = new();
-        private readonly List<Vector2> _mapSites = new();
+        private readonly List<(Vector2 Position, bool IsCabin)> _mapSites = new();
         private Node[] _sceneNodes;
         private static readonly Rect FullWorld = new(0, 0, YanorraMap.WorldSize, YanorraMap.WorldSize);
-        private Texture2D _terrain, _zoomTerrain, _playerArrow;
+        private Texture2D _terrain, _zoomTerrain, _playerArrow, _house;
         private Rect _zoomBounds;
         private readonly CancellationTokenSource _shutdown = new();
         private Task<Color32[]> _preparingTerrain;
@@ -148,8 +148,18 @@ namespace KeepDriving
             GUI.Label(new Rect(map.xMax - 104, map.y - 36, 104, 24), span + " wide", _label);
             GUI.Label(new Rect(map.xMax - 32, map.y + 8, 24, 20), "N ↑", _centered);
 
-            foreach (var position in _mapSites)
-                if (Contains(world, position)) DrawNode(Project(position, map, world));
+            foreach (var (position, isCabin) in _mapSites)
+            {
+                if (!Contains(world, position)) continue;
+                Vector2 point = Project(position, map, world);
+                if (isCabin)
+                {
+                    if (!_house) _house = Minimap.CreateHouseIcon();
+                    Minimap.DrawIcon(_house, point, 16f, 0f, Minimap.CabinColor);
+                }
+                else
+                    DrawNode(point);
+            }
             foreach (var node in _sceneNodes)
             {
                 if (!node || node.gameObject.scene != _stream.gameObject.scene || _stream.IsSpawnedMapSite(node)) continue;
@@ -391,6 +401,7 @@ namespace KeepDriving
             if (_terrain) Object.Destroy(_terrain);
             if (_zoomTerrain) Object.Destroy(_zoomTerrain);
             if (_playerArrow) Object.Destroy(_playerArrow);
+            if (_house) Object.Destroy(_house);
         }
     }
 }

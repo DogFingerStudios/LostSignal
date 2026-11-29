@@ -17,6 +17,7 @@ namespace KeepDriving
         [SerializeField] private TextAsset elevation;
         [SerializeField] private TextAsset elevationControlPoints;
         [SerializeField] private Node satelliteDish;
+        [SerializeField] private GameObject cabinPrefab;
         [SerializeField] private TextAsset roadsGeoJson;
         [SerializeField] private Material dirtRoadMaterial;
         [SerializeField] private Material serviceTrackMaterial;
@@ -57,7 +58,7 @@ namespace KeepDriving
         private const int TileSize = YanorraMap.TileSize;
 
         private readonly Dictionary<Vector2Int, Terrain> _tiles = new();
-        private readonly Dictionary<string, Node> _dishes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, GameObject> _siteObjects = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Terrain, List<MeshFilter>> _routeMeshes = new();
         private readonly List<(RouteSurface Surface, Material Material, string Name, Color MapColor, float MapWidth)> _waterways = new();
         private readonly List<(RouteSurface Surface, Material Material, string Name, Color MapColor, float MapWidth)> _landRoutes = new();
@@ -77,6 +78,8 @@ namespace KeepDriving
         private YanorraMap.Elevation _elevation;
         private Dictionary<Vector2Int, List<YanorraMap.Point>> _sites;
         private List<YanorraMap.Point> _workTruckSites;
+        private readonly List<Vector2> _cabinClearings = new();
+        private float _cabinClearingRadius;
         private float[,] _sourceHeights;
         private float _datumOffset, _baseY, _heightRange, _sourceHeightSize;
         private GameObject _sitesRoot;
@@ -118,8 +121,12 @@ namespace KeepDriving
                 _spawn = YanorraMap.ReadSpawn(spawnGeoJson);
                 _sites = YanorraMap.ReadSites(sitesGeoJson);
                 _workTruckSites = YanorraMap.ReadWorkTruckSites(sitesGeoJson);
-                if (_sites.Count > 0 && !satelliteDish)
-                    throw new InvalidOperationException("Assign the SatelliteDish prefab's Node to the terrain streamer.");
+                foreach (var points in _sites.Values)
+                foreach (var point in points)
+                {
+                    if (point.IsCabin ? !cabinPrefab : !satelliteDish)
+                        throw new InvalidOperationException($"Assign a prefab for site {point.Name} ({point.Id}).");
+                }
                 _elevation = elevationControlPoints
                     ? new YanorraMap.Elevation(elevationControlPoints, elevation)
                     : new YanorraMap.Elevation(elevation);
@@ -160,6 +167,7 @@ namespace KeepDriving
                 if (!shader)
                     Debug.LogWarning("The procedural water shader is missing.", this);
             }
+            PrepareCabinClearings();
             LoadWoodland();
             LoadGrassland();
             LoadBiomeGround();
@@ -168,12 +176,24 @@ namespace KeepDriving
                 _sourceData.detailResolution > 0 ? _sourceData.detailResolution : GrassDetailResolution, CancellationToken.None);
             var startingPaint = PrepareBiomePaint(_spawn.Tile, _sourceData.alphamapResolution);
             TreeInstance[] authoredTrees = _sourceData.treeInstances;
-            var retainedTrees = Array.FindAll(authoredTrees, tree => !NearWorkTruck(TreeMapPosition(_spawn.Tile, tree)));
-            bool clearTruckTrees = retainedTrees.Length < authoredTrees.Length;
-            if (HasWater(_spawn.Tile) || startingTrees is { Length: > 0 } || startingGrass != null || startingPaint != null || clearTruckTrees)
+            var retainedTrees = Array.FindAll(authoredTrees, tree =>
+            {
+                Vector2 position = TreeMapPosition(_spawn.Tile, tree);
+                return !NearWorkTruck(position) && !NearCabin(position);
+            });
+            bool clearSiteTrees = retainedTrees.Length < authoredTrees.Length;
+            Vector2 tileOrigin = new Vector2(_spawn.Tile.x * TileSize, _spawn.Tile.y * TileSize);
+            bool clearCabinDetails = _sourceData.detailPrototypes.Length > 0 &&
+                _cabinClearings.Exists(center =>
+                    (center - new Vector2(Mathf.Clamp(center.x, tileOrigin.x, tileOrigin.x + TileSize),
+                        Mathf.Clamp(center.y, tileOrigin.y, tileOrigin.y + TileSize))).sqrMagnitude
+                    <= _cabinClearingRadius * _cabinClearingRadius);
+            if (HasWater(_spawn.Tile) || startingTrees is { Length: > 0 } || startingGrass != null || startingPaint != null || clearSiteTrees || clearCabinDetails)
                 CreateStartingTerrain();
-            if (clearTruckTrees)
+            if (clearSiteTrees)
                 _startingTerrain.terrainData.SetTreeInstances(retainedTrees, true);
+            if (clearCabinDetails)
+                ClearCabinDetails(_startingTerrain.terrainData, tileOrigin);
             ApplyBiomePaint(_startingTerrain.terrainData, startingPaint);
             _tiles.Add(_spawn.Tile, _startingTerrain);
             AttachRoutes(_spawn.Tile, _startingTerrain, carveStartingTerrain: true);
@@ -265,25 +285,25 @@ namespace KeepDriving
             _originTile.x * TileSize + (position.x - _origin.x),
             _originTile.y * TileSize + (position.z - _origin.z));
 
-        internal void CollectWorldMapSites(List<Vector2> positions)
+        internal void CollectWorldMapSites(List<(Vector2 Position, bool IsCabin)> positions)
         {
             positions.Clear();
             if (!HasSource) return;
             foreach (var sites in _sites.Values)
             foreach (var site in sites)
-                positions.Add(new Vector2((float)site.East, (float)site.North));
+                positions.Add((new Vector2((float)site.East, (float)site.North), site.IsCabin));
         }
 
-        internal void CollectMapSitePositions(List<Vector3> positions)
+        internal void CollectMapSitePositions(List<(Vector3 Position, bool IsCabin)> positions)
         {
             positions.Clear();
             if (!HasSource) return;
             foreach (var sites in _sites.Values)
             foreach (var site in sites)
-                positions.Add(new Vector3(
+                positions.Add((new Vector3(
                     _origin.x + (float)(site.East - _originTile.x * TileSize),
                     0f,
-                    _origin.z + (float)(site.North - _originTile.y * TileSize)));
+                    _origin.z + (float)(site.North - _originTile.y * TileSize)), site.IsCabin));
         }
 
         internal bool IsSpawnedMapSite(Node node) =>
@@ -611,7 +631,7 @@ namespace KeepDriving
                     : _origin + TileOffset(key - _originTile) + new Vector3(x, SampleGround(point.East, point.North) - _origin.y, z);
 
                 // Sites already exist when their terrain tiles stream in. Settle them on the finished terrain.
-                if (_dishes.TryGetValue(point.Id, out var existing))
+                if (_siteObjects.TryGetValue(point.Id, out var existing))
                 {
                     if (existing && terrain)
                         existing.transform.position = position;
@@ -624,10 +644,18 @@ namespace KeepDriving
                     SceneManager.MoveGameObjectToScene(_sitesRoot, gameObject.scene);
                 }
 
-                Node dish = Instantiate(satelliteDish, position, Quaternion.Euler(0, point.Heading, 0), _sitesRoot.transform);
-                dish.NodeName = point.Name;
-                dish.name = point.Name;
-                _dishes.Add(point.Id, dish);
+                Quaternion rotation = Quaternion.Euler(0, point.Heading, 0);
+                GameObject instance;
+                if (point.IsCabin)
+                    instance = Instantiate(cabinPrefab, position, rotation, _sitesRoot.transform);
+                else
+                {
+                    Node dish = Instantiate(satelliteDish, position, rotation, _sitesRoot.transform);
+                    dish.NodeName = point.Name;
+                    instance = dish.gameObject;
+                }
+                instance.name = point.Name;
+                _siteObjects.Add(point.Id, instance);
             }
         }
 
@@ -729,7 +757,7 @@ namespace KeepDriving
         private bool ExcludeVegetation(Vector2Int key, Vector2 point)
         {
             var spawn = new Vector2((float)_spawn.East, (float)_spawn.North);
-            if ((point - spawn).sqrMagnitude < 12f * 12f || NearWorkTruck(point)) return true;
+            if ((point - spawn).sqrMagnitude < 12f * 12f || NearWorkTruck(point) || NearCabin(point)) return true;
             foreach (var route in _landRoutes)
                 if (route.Surface.ContainsRoute(key, point, includeBuffer: true)) return true;
             foreach (var water in _waterways)
@@ -737,6 +765,70 @@ namespace KeepDriving
             foreach (var body in _waterBodies)
                 if (body.ContainsPoint(point)) return true;
             return false;
+        }
+
+        private void PrepareCabinClearings()
+        {
+            foreach (var (key, points) in _sites)
+            {
+                points.RemoveAll(point =>
+                {
+                    if (!point.IsCabin) return false;
+                    var position = new Vector2((float)point.East, (float)point.North);
+                    if (_waterBodies.Exists(body => body.ContainsPoint(position)) ||
+                        _waterways.Exists(water => water.Surface.ContainsChannel(key, position)))
+                    {
+                        Debug.LogError($"Cannot spawn cabin {point.Name} ({point.Id}) in water.", this);
+                        return true;
+                    }
+
+                    _cabinClearings.Add(position);
+                    return false;
+                });
+            }
+            if (_cabinClearings.Count == 0) return;
+
+            // Cover the entire prefab at any heading, then leave room beyond its walls.
+            Transform root = cabinPrefab.transform;
+            Matrix4x4 toRoot = Matrix4x4.Scale(root.localScale) * root.worldToLocalMatrix;
+            float radius = 0f;
+            foreach (var renderer in cabinPrefab.GetComponentsInChildren<Renderer>())
+            {
+                Bounds bounds = renderer.localBounds;
+                Matrix4x4 toCabin = toRoot * renderer.transform.localToWorldMatrix;
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var local = bounds.center + Vector3.Scale(bounds.extents, new Vector3(
+                        (corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1));
+                    Vector3 point = toCabin.MultiplyPoint3x4(local);
+                    radius = Mathf.Max(radius, new Vector2(point.x, point.z).magnitude);
+                }
+            }
+            _cabinClearingRadius = radius + 2f;
+        }
+
+        private bool NearCabin(Vector2 point)
+        {
+            float radiusSquared = _cabinClearingRadius * _cabinClearingRadius;
+            foreach (Vector2 center in _cabinClearings)
+                if ((point - center).sqrMagnitude <= radiusSquared) return true;
+            return false;
+        }
+
+        private void ClearCabinDetails(TerrainData data, Vector2 tileOrigin)
+        {
+            int width = data.detailWidth, height = data.detailHeight;
+            if (width == 0 || height == 0) return;
+            float cellWidth = (float)TileSize / width, cellHeight = (float)TileSize / height;
+            for (int layer = 0; layer < data.detailPrototypes.Length; layer++)
+            {
+                var cells = data.GetDetailLayer(0, 0, width, height, layer);
+                for (int z = 0; z < height; z++)
+                for (int x = 0; x < width; x++)
+                    if (NearCabin(tileOrigin + new Vector2((x + .5f) * cellWidth, (z + .5f) * cellHeight)))
+                        cells[z, x] = 0;
+                data.SetDetailLayer(0, 0, layer, cells);
+            }
         }
 
         private bool NearWorkTruck(Vector2 point)
