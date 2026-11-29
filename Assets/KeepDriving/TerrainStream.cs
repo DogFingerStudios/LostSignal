@@ -832,7 +832,7 @@ namespace KeepDriving
             if (prototypes.Count == 0) return;
             try
             {
-                _grassland = new WoodlandBiomes(biomesGeoJson, prototypes.Count, "grassland", .75f);
+                _grassland = new WoodlandBiomes(biomesGeoJson, prototypes.Count, "grassland");
                 _grassPrototypes = prototypes.ToArray();
             }
             catch (Exception error)

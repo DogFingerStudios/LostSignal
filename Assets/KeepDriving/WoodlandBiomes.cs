@@ -11,8 +11,7 @@ namespace KeepDriving
 {
     internal sealed class WoodlandBiomes
     {
-        private const int CellsPerTile = 80;
-        private const float BaseCellDensity = .025f;
+        private const int CellsPerTile = 120;
         private readonly List<Woodland> _areas = new();
         private readonly int _prefabCount;
 
@@ -40,7 +39,7 @@ namespace KeepDriving
 
         private WoodlandBiomes(int prefabCount) => _prefabCount = prefabCount;
 
-        public WoodlandBiomes(TextAsset asset, int prefabCount, string biomeType = "woodland", float baseDensity = BaseCellDensity)
+        public WoodlandBiomes(TextAsset asset, int prefabCount, string biomeType = "woodland")
             : this(prefabCount)
         {
             ReadPolygons(asset, properties =>
@@ -49,10 +48,8 @@ namespace KeepDriving
                     return null;
 
                 string raw = (string)properties.Element("vegetation_density");
-                float density = float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float value)
-                    && float.IsFinite(value) ? Mathf.Max(0, value) : 1f;
-                // Increasing multipliers approach the placement grid's physical capacity.
-                return 1f - Mathf.Exp(-baseDensity * density);
+                return float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float value)
+                    && float.IsFinite(value) ? Mathf.Clamp01(value) : 1f;
             });
         }
 
