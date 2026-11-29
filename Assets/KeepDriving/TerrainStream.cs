@@ -32,6 +32,11 @@ namespace KeepDriving
         [SerializeField, Tooltip("Tree prefabs used inside Woodland polygons.")]
         private GameObject[] woodlandTreePrefabs = Array.Empty<GameObject>();
 
+        [SerializeField, Min(1f), Tooltip("Distance ahead of the player or truck to prepare tree collisions, in meters.")]
+        private float treeColliderRadius = 80f;
+        [SerializeField, Min(.1f), Tooltip("Main-thread time budget for activating tree colliders per frame, in milliseconds.")]
+        private float treeColliderBudgetMs = 1.5f;
+
         [Header("Grassland")]
         [SerializeField, Tooltip("Optional grass mesh prefabs used as instanced terrain details.")]
         private GameObject[] grasslandGrassPrefabs = Array.Empty<GameObject>();
@@ -82,7 +87,21 @@ namespace KeepDriving
         private float[,] _sourceHeights;
         private float _datumOffset, _baseY, _heightRange, _sourceHeightSize;
         private GameObject _sitesRoot;
-        private GameObject _startingTreeColliders;
+        private const int ColliderBucketSize = 25;
+        private const int ColliderBucketsPerTile = TileSize / ColliderBucketSize;
+        private const float ColliderSearchStep = 8f;
+        private const int MaxTreeCollidersPerFrame = 32;
+        private readonly Dictionary<Terrain, (TreeInstance[] Trees, List<int>[] Buckets)> _woodlandColliderTiles = new();
+        private readonly Dictionary<(Terrain Terrain, int Index), CapsuleCollider> _activeTreeColliders = new();
+        private readonly Stack<CapsuleCollider> _treeColliderPool = new();
+        private readonly List<((Terrain Terrain, int Index) Key, float DistanceSquared)> _nearbyTreeColliders = new();
+        private readonly List<(Terrain Terrain, int Index)> _expiredTreeColliders = new();
+        private GameObject _treeColliderRoot;
+        private CapsuleCollider[] _woodlandTrunks;
+        private Vector2 _lastColliderSearch;
+        private int _nextTreeCollider;
+        private bool _treeColliderSearchDirty = true;
+        private static readonly ProfilerMarker UpdateTreeCollidersMarker = new("TerrainStream.UpdateTreeColliders");
         private static readonly ProfilerMarker PrepareTileMarker = new("TerrainStream.PrepareTile");
         private static readonly ProfilerMarker InstallTileMarker = new("TerrainStream.InstallTile");
         private static readonly ProfilerMarker UnloadTilesMarker = new("TerrainStream.UnloadTiles");
@@ -362,6 +381,8 @@ namespace KeepDriving
                 }
             }
 
+            UpdateTreeColliders(focus);
+
             Vector2Int? next = null;
             int distance = int.MaxValue;
             for (int z = min.y; z <= max.y; z++)
@@ -379,7 +400,8 @@ namespace KeepDriving
 
             if (next == null)
             {
-                InitialWindowReady = true;
+                if (_nextTreeCollider == _nearbyTreeColliders.Count)
+                    InitialWindowReady = true;
                 return;
             }
             if (_pendingHeights != null || Time.unscaledTime < _retryAfter) return;
@@ -400,6 +422,7 @@ namespace KeepDriving
             if (!HasSource || _tiles.ContainsKey(_spawn.Tile)) return;
             SetSourceTileLoaded(true);
             _tiles.Add(_spawn.Tile, _startingTerrain);
+            _treeColliderSearchDirty = true;
             RefreshNeighbors();
         }
 
@@ -410,6 +433,7 @@ namespace KeepDriving
         {
             var terrain = _tiles[key];
             _tiles.Remove(key);
+            _treeColliderSearchDirty = true;
             if (terrain == _startingTerrain)
             {
                 _startingTerrain.SetNeighbors(null, null, null, null);
@@ -417,6 +441,7 @@ namespace KeepDriving
             }
             else
             {
+                _woodlandColliderTiles.Remove(terrain);
                 DestroyTile(terrain);
             }
         }
@@ -426,7 +451,6 @@ namespace KeepDriving
             // Keep the scene GameObject and any authored children alive.
             _startingTerrain.enabled = loaded;
             _startingCollider.enabled = loaded;
-            if (_startingTreeColliders) _startingTreeColliders.SetActive(loaded);
             if (_routeMeshes.TryGetValue(_startingTerrain, out var routes))
                 foreach (var route in routes) route.gameObject.SetActive(loaded);
         }
@@ -727,6 +751,8 @@ namespace KeepDriving
             {
                 _woodland = new WoodlandBiomes(biomesGeoJson, prototypes.Count);
                 _woodlandPrototypes = prototypes.ToArray();
+                _woodlandTrunks = Array.ConvertAll(_woodlandPrototypes,
+                    prototype => prototype.prefab.GetComponent<CapsuleCollider>());
             }
             catch (Exception error)
             {
@@ -894,36 +920,137 @@ namespace KeepDriving
             }
             data.treePrototypes = prototypes.ToArray();
             data.SetTreeInstances(instances.ToArray(), true);
-            InstallTreeColliders(terrain, trees);
+            RememberTreeColliders(terrain, trees);
         }
 
-        private void InstallTreeColliders(Terrain terrain, TreeInstance[] trees)
+        private void RememberTreeColliders(Terrain terrain, TreeInstance[] trees)
         {
-            var root = new GameObject("Woodland trunk colliders");
-            root.layer = LayerMask.NameToLayer("Tree Trunks");
-            root.transform.SetParent(terrain.transform, false);
-            if (terrain == _startingTerrain) _startingTreeColliders = root;
-
-            TerrainData data = terrain.terrainData;
-            Vector3 size = data.size;
-            var trunks = new CapsuleCollider[_woodlandPrototypes.Length];
-            for (int i = 0; i < trunks.Length; i++)
-                trunks[i] = _woodlandPrototypes[i].prefab.GetComponent<CapsuleCollider>();
-
-            foreach (var tree in trees)
+            var buckets = new List<int>[ColliderBucketsPerTile * ColliderBucketsPerTile];
+            for (int index = 0; index < trees.Length; index++)
             {
-                var trunk = trunks[tree.prototypeIndex];
-                float radius = (trunk ? trunk.radius : .2f) * tree.widthScale;
-                float height = (trunk ? trunk.height : 2.5f) * tree.heightScale;
-                float centerY = (trunk ? trunk.center.y : 1.15f) * tree.heightScale;
-                Vector3 point = tree.position;
-                var collider = root.AddComponent<CapsuleCollider>();
-                collider.center = new Vector3(point.x * size.x,
-                    data.GetInterpolatedHeight(point.x, point.z) + centerY, point.z * size.z);
-                collider.radius = radius;
-                collider.height = Mathf.Max(height, radius * 2f);
+                Vector3 point = trees[index].position * TileSize;
+                int bucket = ColliderBucket(point.z) * ColliderBucketsPerTile + ColliderBucket(point.x);
+                (buckets[bucket] ??= new List<int>()).Add(index);
+            }
+            _woodlandColliderTiles.Add(terrain, (trees, buckets));
+            _treeColliderSearchDirty = true;
+        }
+
+        private static int ColliderBucket(float meters) =>
+            Mathf.Clamp((int)(meters / ColliderBucketSize), 0, ColliderBucketsPerTile - 1);
+
+        private void UpdateTreeColliders(Vector3 focus)
+        {
+            using var sample = UpdateTreeCollidersMarker.Auto();
+            Vector2 mapFocus = ToMapPosition(focus);
+            bool changed = false;
+            if (_treeColliderSearchDirty || (mapFocus - _lastColliderSearch).sqrMagnitude >= ColliderSearchStep * ColliderSearchStep)
+                changed = FindNearbyTreeColliders(focus, mapFocus);
+
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            int count = 0;
+            while (_nextTreeCollider < _nearbyTreeColliders.Count && count < MaxTreeCollidersPerFrame)
+            {
+                var candidate = _nearbyTreeColliders[_nextTreeCollider++];
+                ActivateTreeCollider(candidate.Key);
+                changed = true;
+                count++;
+                double elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 /
+                    System.Diagnostics.Stopwatch.Frequency;
+                if (elapsedMs >= treeColliderBudgetMs) break;
             }
 
+            if (changed) Physics.SyncTransforms();
+        }
+
+        private bool FindNearbyTreeColliders(Vector3 focus, Vector2 mapFocus)
+        {
+            _treeColliderSearchDirty = false;
+            _lastColliderSearch = mapFocus;
+            _nearbyTreeColliders.Clear();
+            _expiredTreeColliders.Clear();
+            _nextTreeCollider = 0;
+
+            float radius = treeColliderRadius;
+            float keepRadius = radius + ColliderSearchStep * 2;
+            foreach (var entry in _activeTreeColliders)
+            {
+                var key = entry.Key;
+                Vector3 delta = entry.Value.transform.position - focus;
+                if (!key.Terrain || !key.Terrain.enabled ||
+                    !_woodlandColliderTiles.ContainsKey(key.Terrain) ||
+                    delta.x * delta.x + delta.z * delta.z > keepRadius * keepRadius)
+                    _expiredTreeColliders.Add(key);
+            }
+            foreach (var key in _expiredTreeColliders)
+            {
+                CapsuleCollider collider = _activeTreeColliders[key];
+                _activeTreeColliders.Remove(key);
+                collider.gameObject.SetActive(false);
+                _treeColliderPool.Push(collider);
+            }
+
+            foreach (Terrain terrain in _tiles.Values)
+            {
+                if (!_woodlandColliderTiles.TryGetValue(terrain, out var woodland)) continue;
+                Vector3 local = focus - terrain.GetPosition();
+                if (local.x < -radius || local.x > TileSize + radius ||
+                    local.z < -radius || local.z > TileSize + radius) continue;
+
+                int minX = ColliderBucket(local.x - radius), maxX = ColliderBucket(local.x + radius);
+                int minZ = ColliderBucket(local.z - radius), maxZ = ColliderBucket(local.z + radius);
+                for (int z = minZ; z <= maxZ; z++)
+                for (int x = minX; x <= maxX; x++)
+                {
+                    var bucket = woodland.Buckets[z * ColliderBucketsPerTile + x];
+                    if (bucket == null) continue;
+                    foreach (int index in bucket)
+                    {
+                        Vector3 point = woodland.Trees[index].position * TileSize;
+                        float dx = point.x - local.x, dz = point.z - local.z;
+                        float distanceSquared = dx * dx + dz * dz;
+                        var key = (terrain, index);
+                        if (distanceSquared <= radius * radius && !_activeTreeColliders.ContainsKey(key))
+                            _nearbyTreeColliders.Add((key, distanceSquared));
+                    }
+                }
+            }
+            _nearbyTreeColliders.Sort((a, b) => a.DistanceSquared.CompareTo(b.DistanceSquared));
+            return _expiredTreeColliders.Count > 0;
+        }
+
+        private void ActivateTreeCollider((Terrain Terrain, int Index) key)
+        {
+            Terrain terrain = key.Terrain;
+            TreeInstance tree = _woodlandColliderTiles[terrain].Trees[key.Index];
+            var trunk = _woodlandTrunks[tree.prototypeIndex];
+            float radius = (trunk ? trunk.radius : .2f) * tree.widthScale;
+            float height = (trunk ? trunk.height : 2.5f) * tree.heightScale;
+            float centerY = (trunk ? trunk.center.y : 1.15f) * tree.heightScale;
+            Vector3 point = tree.position;
+            TerrainData data = terrain.terrainData;
+            Vector3 position = terrain.GetPosition() + new Vector3(point.x * data.size.x,
+                data.GetInterpolatedHeight(point.x, point.z), point.z * data.size.z);
+
+            if (!_treeColliderPool.TryPop(out CapsuleCollider collider))
+            {
+                if (!_treeColliderRoot)
+                {
+                    _treeColliderRoot = new GameObject("Woodland trunk collider pool");
+                    _treeColliderRoot.transform.SetParent(transform, true);
+                }
+                var trunkObject = new GameObject("Tree trunk");
+                trunkObject.SetActive(false);
+                trunkObject.layer = LayerMask.NameToLayer("Tree Trunks");
+                trunkObject.transform.SetParent(_treeColliderRoot.transform, false);
+                collider = trunkObject.AddComponent<CapsuleCollider>();
+            }
+            collider.transform.position = position;
+            collider.center = new Vector3(0f, centerY, 0f);
+            collider.radius = radius;
+            collider.height = Mathf.Max(height, radius * 2f);
+            collider.gameObject.SetActive(true);
+            _activeTreeColliders.Add(key, collider);
         }
 
         private void AddLandRoute(string type, float width, float heightOffset, Material material, Color mapColor, float mapWidth)
@@ -1033,6 +1160,11 @@ namespace KeepDriving
 
         private void OnDestroy()
         {
+            if (_treeColliderRoot)
+            {
+                _treeColliderRoot.SetActive(false);
+                Destroy(_treeColliderRoot);
+            }
             _shutdown.Cancel();
             _shutdown.Dispose();
             if (_startingTerrain) _startingTerrain.SetNeighbors(null, null, null, null);
