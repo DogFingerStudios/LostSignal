@@ -89,9 +89,11 @@ namespace KeepDriving
         private static readonly ProfilerMarker UnloadTilesMarker = new("TerrainStream.UnloadTiles");
         private static readonly ProfilerMarker AttachRoutesMarker = new("TerrainStream.AttachRoutes");
         private static readonly ProfilerMarker CarveWaterMarker = new("TerrainStream.CarveWater");
-        private const int GrassDetailResolution = 128;
+        // Use a coarser grid to reduce startup work while retaining the demo clump sizes.
+        private const int GrassDetailResolution = 256;
         private WoodlandBiomes _grassland;
         private DetailPrototype[] _grassPrototypes;
+        private bool _hasPrimaryGrassTexture;
         private WoodlandBiomes _woodland;
         private TreePrototype[] _woodlandPrototypes;
         private Task<(float[,] Ground, float[,] Carved, TreeInstance[] Trees, List<int[,]> Grass, byte[,] Paint)> _pendingHeights;
@@ -849,16 +851,31 @@ namespace KeepDriving
         {
             if (!biomesGeoJson) return;
             var prototypes = new List<DetailPrototype>();
+            foreach (Texture2D texture in grasslandGrassTextures ?? Array.Empty<Texture2D>())
+            {
+                if (!texture) continue;
+                // The demo paints mostly the broad green grass, with occasional accent clumps.
+                bool primary = prototypes.Count == 0;
+                prototypes.Add(new DetailPrototype
+                {
+                    prototypeTexture = texture,
+                    renderMode = DetailRenderMode.GrassBillboard,
+                    minWidth = .5f,
+                    maxWidth = primary ? 4.16f : 2.14f,
+                    minHeight = primary ? .51f : .5f,
+                    maxHeight = primary ? 2.22f : 2.82f,
+                    noiseSpread = primary ? 5f : .5f,
+                    positionJitter = .33f,
+                    healthyColor = primary ? new Color(.263f, .537f, 0f) : new Color(.599f, .324f, 1f),
+                    dryColor = primary ? new Color(.041f, .206f, 0f) : Color.black,
+                    noiseSeed = 17 + prototypes.Count
+                });
+            }
+            _hasPrimaryGrassTexture = prototypes.Count > 0;
             foreach (GameObject prefab in grasslandGrassPrefabs ?? Array.Empty<GameObject>())
                 if (prefab && !prefab.scene.IsValid())
                     prototypes.Add(new DetailPrototype { prototype = prefab, usePrototypeMesh = true,
                         renderMode = DetailRenderMode.VertexLit, useInstancing = true, noiseSeed = 17 + prototypes.Count });
-            foreach (Texture2D texture in grasslandGrassTextures ?? Array.Empty<Texture2D>())
-                if (texture)
-                    prototypes.Add(new DetailPrototype { prototypeTexture = texture, renderMode = DetailRenderMode.GrassBillboard,
-                        noiseSeed = 17 + prototypes.Count, minWidth = .55f, maxWidth = 1.1f,
-                        minHeight = .45f, maxHeight = .9f, healthyColor = Color.white,
-                        dryColor = new Color(.87f, .79f, .60f) });
             if (prototypes.Count == 0) return;
             try
             {
@@ -872,7 +889,8 @@ namespace KeepDriving
         }
 
         private List<int[,]> PrepareGrassland(Vector2Int key, int resolution, CancellationToken token) =>
-            _grassland?.GenerateGrass(key, resolution, point => ExcludeVegetation(key, point), token);
+            _grassland?.GenerateGrass(key, resolution, _hasPrimaryGrassTexture,
+                point => ExcludeVegetation(key, point), token);
 
         private void InstallGrassland(Terrain terrain, List<int[,]> layers)
         {
@@ -886,6 +904,15 @@ namespace KeepDriving
                     previousLayers.Add(data.GetDetailLayer(0, 0, resolution, resolution, i));
             else
                 data.SetDetailResolution(resolution, 16);
+
+            if (existing.Length == 0)
+            {
+                data.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
+                data.wavingGrassStrength = .2f;
+                data.wavingGrassAmount = .3f;
+                data.wavingGrassSpeed = .25f;
+                data.wavingGrassTint = new Color(.7f, .6f, .5f);
+            }
 
             var prototypes = new List<DetailPrototype>(existing);
             prototypes.AddRange(_grassPrototypes);

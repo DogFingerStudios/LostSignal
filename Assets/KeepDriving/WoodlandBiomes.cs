@@ -152,7 +152,8 @@ namespace KeepDriving
             return trees.ToArray();
         }
 
-        public List<int[,]> GenerateGrass(Vector2Int tile, int resolution, Func<Vector2, bool> excluded, CancellationToken token)
+        public List<int[,]> GenerateGrass(Vector2Int tile, int resolution, bool hasPrimaryTexture,
+            Func<Vector2, bool> excluded, CancellationToken token)
         {
             Rect bounds = TileBounds(tile);
             var candidates = new List<Woodland>();
@@ -160,6 +161,9 @@ namespace KeepDriving
                 if (area.Chance > 0f && area.Bounds.Overlaps(bounds)) candidates.Add(area);
             if (candidates.Count == 0 || _prefabCount == 0) return null;
 
+            const float ClumpsPerSquareMeter = .095f;
+            float cellSize = YanorraMap.TileSize / (float)resolution;
+            float clumpsPerCell = ClumpsPerSquareMeter * cellSize * cellSize;
             List<int[,]> layers = null;
             for (int z = 0; z < resolution; z++)
             {
@@ -175,15 +179,30 @@ namespace KeepDriving
                     if (coverage == 0 || excluded(point)) continue;
 
                     int cellX = tile.x * resolution + x, cellZ = tile.y * resolution + z;
-                    int count = Mathf.FloorToInt(coverage * 12f + Random01(cellX, cellZ, 11));
+                    float variation = Mathf.Lerp(.65f, 1.35f, Random01(cellX, cellZ, 11));
+                    int count = Mathf.Min(16, Mathf.FloorToInt(coverage * clumpsPerCell * variation +
+                        Random01(cellX, cellZ, 13)));
                     if (count == 0) continue;
                     if (layers == null)
                     {
                         layers = new List<int[,]>(_prefabCount);
                         for (int i = 0; i < _prefabCount; i++) layers.Add(new int[resolution, resolution]);
                     }
-                    int variant = (int)(Random01(cellX, cellZ, 12) * _prefabCount);
-                    layers[variant][z, x] = count;
+                    if (hasPrimaryTexture)
+                    {
+                        int accent = _prefabCount > 1 && Random01(cellX, cellZ, 12) < .02f ? 1 : 0;
+                        layers[0][z, x] = count - accent;
+                        if (accent > 0)
+                        {
+                            int variant = 1 + (int)(Random01(cellX, cellZ, 14) * (_prefabCount - 1));
+                            layers[variant][z, x] = accent;
+                        }
+                    }
+                    else
+                    {
+                        int variant = (int)(Random01(cellX, cellZ, 12) * _prefabCount);
+                        layers[variant][z, x] = count;
+                    }
                 }
             }
             return layers;
