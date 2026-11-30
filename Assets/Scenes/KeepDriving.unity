@@ -541,7 +541,7 @@ MonoBehaviour:
   grasslandGrassTextures:
   - {fileID: 2800000, guid: 18023b893dedc2f41b2735582b22036c, type: 3}
   - {fileID: 2800000, guid: e3f873c56651ccd4a83ab80769dd19f3, type: 3}
-  streamingGridSize: 1
+  streamingGridSize: 3
   grassAndWoodlandGround: {fileID: 2800000, guid: ffbc4ff073065254585f69e966389160, type: 3}
   grasslandGround: {fileID: 2800000, guid: 422cdb17b16b4b7898e69aa7d427aebd, type: 3}
   grasslandGroundNormal: {fileID: 2800000, guid: 7e0fd13cf97241049db515b96b0d3361, type: 3}
@@ -579,10 +579,10 @@ MonoBehaviour:
   terrainStream: {fileID: 919439685}
   widthFractionOfScreenHeight: 0.5
   minimumScreenWidth: 120
-  maximumScreenWidth: 364
+  maximumScreenWidth: 225
   heightFractionOfScreenHeight: 0.5
   minimumScreenHeight: 120
-  maximumScreenHeight: 225
+  maximumScreenHeight: 140
   rightInset: 24
   bottomInset: 42
   startingWidth: 300
