@@ -276,30 +276,59 @@ namespace KeepDriving
         private static int TileAt(float value) =>
             Mathf.FloorToInt(Mathf.Clamp(value / TileSize, 0, YanorraMap.TileCount - 1));
 
-        public void DrawMap(Rect map, Rect world, Color color, float width)
+        // Pattern holds the visible stroke and gap lengths in screen pixels.
+        public void DrawMap(Rect map, Rect world, Color color, float width, Vector2 pattern = default)
         {
+            bool patterned = pattern.x > 0f && pattern.y > 0f;
+            float period = pattern.x + pattern.y;
+            var scale = new Vector2(map.width / world.width, map.height / world.height);
             foreach (var line in _centerlines)
-            for (int i = 1; i < line.Count; i++)
             {
-                Vector2 start = line[i - 1];
-                Vector2 delta = line[i] - start;
-                float from = 0, to = 1;
-                if (!ClipAxis(start.x, delta.x, world.xMin, world.xMax, ref from, ref to) ||
-                    !ClipAxis(start.y, delta.y, world.yMin, world.yMax, ref from, ref to))
-                    continue;
+                float phase = 0f;
+                for (int i = 1; i < line.Count; i++)
+                {
+                    Vector2 start = line[i - 1];
+                    Vector2 delta = line[i] - start;
+                    float length = Vector2.Scale(delta, scale).magnitude;
+                    if (length <= 0f) continue;
 
-                Vector2 a = Project(start + delta * from, world, map);
-                Vector2 b = Project(start + delta * to, world, map);
-                Vector2 direction = b - a;
-                if (direction.sqrMagnitude == 0f) continue;
+                    float segmentPhase = phase;
+                    // Carry phase through bends and off-screen segments so panning cannot restart the pattern.
+                    if (patterned) phase = (phase + length) % period;
 
-                Matrix4x4 original = GUI.matrix;
-                GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg, a);
-                GUI.DrawTexture(new Rect(a.x, a.y - width * .5f, Mathf.Max(direction.magnitude, 1f), width),
-                    Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, 0f);
-                GUI.matrix = original;
+                    float from = 0f, to = 1f;
+                    if (!ClipAxis(start.x, delta.x, world.xMin, world.xMax, ref from, ref to) ||
+                        !ClipAxis(start.y, delta.y, world.yMin, world.yMax, ref from, ref to) || from >= to)
+                        continue;
+
+                    Vector2 visibleStart = Project(start + delta * from, world, map);
+                    float visibleLength = (to - from) * length;
+                    Vector2 direction = new Vector2(delta.x * scale.x, -delta.y * scale.y);
+                    Matrix4x4 original = GUI.matrix;
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg, visibleStart);
+                    if (patterned)
+                    {
+                        float firstStroke = -((segmentPhase + from * length) % period);
+                        for (float stroke = firstStroke; stroke < visibleLength; stroke += period)
+                        {
+                            float left = Mathf.Max(0f, stroke);
+                            float right = Mathf.Min(visibleLength, stroke + pattern.x);
+                            if (right > left)
+                                DrawMapStroke(visibleStart.x + left, visibleStart.y, right - left, width, color);
+                        }
+                    }
+                    else
+                    {
+                        DrawMapStroke(visibleStart.x, visibleStart.y, Mathf.Max(visibleLength, 1f), width, color);
+                    }
+                    GUI.matrix = original;
+                }
             }
         }
+
+        private static void DrawMapStroke(float x, float y, float length, float width, Color color) =>
+            GUI.DrawTexture(new Rect(x, y - width * .5f, length, width), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, true, 0f, color, 0f, 0f);
 
         private static bool ClipAxis(float start, float delta, float min, float max, ref float from, ref float to)
         {

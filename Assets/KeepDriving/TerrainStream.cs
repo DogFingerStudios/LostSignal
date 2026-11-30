@@ -70,7 +70,7 @@ namespace KeepDriving
         private readonly Dictionary<string, GameObject> _siteObjects = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Terrain, List<MeshFilter>> _routeMeshes = new();
         private readonly List<(RouteSurface Surface, Material Material, string Name, Color MapColor, float MapWidth)> _waterways = new();
-        private readonly List<(RouteSurface Surface, Material Material, string Name, Color MapColor, float MapWidth)> _landRoutes = new();
+        private readonly List<(RouteSurface Surface, Material Material, string Name, Color MapColor, float MapWidth, Vector2 MapPattern)> _landRoutes = new();
         private readonly List<WaterBody> _waterBodies = new();
         private readonly List<Rect> _waterMapMarkers = new();
         private readonly List<GameObject> _roots = new();
@@ -172,9 +172,9 @@ namespace KeepDriving
             _source.allowAutoConnect = false;
             if (roadsGeoJson)
             {
-                AddLandRoute("dirt road", 5f, .15f, dirtRoadMaterial, new Color(.91f, .72f, .48f), 2f);
-                AddLandRoute("service track", 3f, .10f, serviceTrackMaterial, new Color(.82f, .78f, .65f), 1.7f);
-                AddLandRoute("footpath", 1.2f, .05f, footpathMaterial, new Color(.94f, .66f, .40f), 1.3f);
+                AddLandRoute("dirt road", 5f, .15f, dirtRoadMaterial, new Color(.96f, .74f, .44f), 2.6f);
+                AddLandRoute("service track", 3f, .10f, serviceTrackMaterial, new Color(.96f, .64f, .49f), 1.4f, new Vector2(6f, 4f));
+                AddLandRoute("footpath", 1.2f, .05f, footpathMaterial, new Color(.84f, .88f, .79f), 1.8f, new Vector2(2f, 3f));
             }
 
             if (waterwaysGeoJson || waterBodiesGeoJson)
@@ -258,7 +258,7 @@ namespace KeepDriving
         internal void DrawMapRoutes(Rect map, Rect world)
         {
             foreach (var route in _landRoutes)
-                route.Surface.DrawMap(map, world, route.MapColor, route.MapWidth);
+                route.Surface.DrawMap(map, world, route.MapColor, route.MapWidth, route.MapPattern);
             foreach (var water in _waterways)
                 water.Surface.DrawMap(map, world, water.MapColor, water.MapWidth);
         }
@@ -1102,14 +1102,14 @@ namespace KeepDriving
             _activeTreeColliders.Add(key, collider);
         }
 
-        private void AddLandRoute(string type, float width, float heightOffset, Material material, Color mapColor, float mapWidth)
+        private void AddLandRoute(string type, float width, float heightOffset, Material material, Color mapColor, float mapWidth, Vector2 mapPattern = default)
         {
             try
             {
                 var surface = new RouteSurface(roadsGeoJson, "route_type", type, width, 4f, heightOffset, treeBuffer: RoadsideTreeBuffer);
                 if (!material)
                     Debug.LogWarning($"Assign a material for {type} surfaces.", this);
-                _landRoutes.Add((surface, material, type, mapColor, mapWidth));
+                _landRoutes.Add((surface, material, type, mapColor, mapWidth, mapPattern));
             }
             catch (Exception error)
             {
