@@ -103,7 +103,7 @@ namespace KeepDriving
         FieldPager fieldPager;
         TerminalScreen terminalScreen;
         Terminal activeTerminal;
-        Minimap minimap;
+        [SerializeField] Minimap minimap;
         WorldMap worldMap;
         bool skidding;
         bool ShiftHeld => Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
@@ -115,7 +115,7 @@ namespace KeepDriving
             if (terrainStream)
             {
                 worldMap = terrainStream.GetComponent<WorldMap>();
-                minimap = terrainStream.GetComponent<Minimap>();
+                if (!minimap) minimap = terrainStream.GetComponent<Minimap>();
             }
             if (terrainStream && terrainStream.HasSource)
             {

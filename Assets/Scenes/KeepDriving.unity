@@ -313,6 +313,38 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: b4d0d3252571eb9468266301b65df7d2, type: 3}
+--- !u!1 &177330701
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 177330702}
+  - component: {fileID: 919439687}
+  m_Layer: 0
+  m_Name: Minimap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &177330702
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177330701}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &919439676
 GameObject:
   m_ObjectHideFlags: 0
@@ -327,7 +359,6 @@ GameObject:
   - component: {fileID: 919439684}
   - component: {fileID: 919439685}
   - component: {fileID: 919439686}
-  - component: {fileID: 919439687}
   - component: {fileID: 919439688}
   m_Layer: 0
   m_Name: Terrain (Paintable Rolling Hills)
@@ -490,12 +521,21 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 919439676}
+  m_GameObject: {fileID: 177330701}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a2cea1e7ccf8f2748bf4cd1755ddb802, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.Minimap
+  terrainStream: {fileID: 919439685}
+  widthFractionOfScreenHeight: 0.5
+  minimumScreenWidth: 120
+  maximumScreenWidth: 364
+  heightFractionOfScreenHeight: 0.5
+  minimumScreenHeight: 120
+  maximumScreenHeight: 225
+  rightInset: 24
+  bottomInset: 42
   startingWidth: 300
   minimumWidth: 10
   maximumWidth: 50000
@@ -551,6 +591,7 @@ MonoBehaviour:
   workTruckPrefab: {fileID: 245214888, guid: caffda144e3c7d34d94adc25d7428e3f, type: 3}
   view: {fileID: 63276286}
   tyreSkidClip: {fileID: 0}
+  minimap: {fileID: 919439687}
 --- !u!4 &988729360
 Transform:
   m_ObjectHideFlags: 0
@@ -978,6 +1019,7 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 919439680}
+  - {fileID: 177330702}
   - {fileID: 1439098302}
   - {fileID: 2055955584}
   - {fileID: 63276288}

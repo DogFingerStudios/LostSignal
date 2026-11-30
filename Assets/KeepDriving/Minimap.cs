@@ -4,9 +4,25 @@ using UnityEngine;
 namespace KeepDriving
 {
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(TerrainStream))]
     public sealed class Minimap : MonoBehaviour
     {
+        [SerializeField] private TerrainStream terrainStream;
+
+        [Header("Screen Width")]
+        [SerializeField, Range(.05f, 1f)] private float widthFractionOfScreenHeight = .29f;
+        [SerializeField, Min(1f)] private float minimumScreenWidth = 120f;
+        [SerializeField, Min(1f)] private float maximumScreenWidth = 220f;
+
+        [Header("Screen Height")]
+        [SerializeField, Range(.05f, 1f)] private float heightFractionOfScreenHeight = .29f;
+        [SerializeField, Min(1f)] private float minimumScreenHeight = 120f;
+        [SerializeField, Min(1f)] private float maximumScreenHeight = 220f;
+
+        [Header("Screen Position")]
+        [SerializeField, Min(0f)] private float rightInset = 24f;
+        [SerializeField, Min(0f)] private float bottomInset = 42f;
+
+        [Header("World Coverage")]
         [SerializeField, Min(1f), Tooltip("Initial minimap width in meters.")]
         private float startingWidth = 300f;
         [SerializeField, Min(1f), Tooltip("Minimum minimap width in meters.")]
@@ -19,7 +35,6 @@ namespace KeepDriving
         internal void TrackMarker(MapMarker marker) => trackedMarkers.Add(marker);
 
         private const float PanStep = 16f;
-        private TerrainStream terrainStream;
 
         static readonly Color Frame = new(.05f, .09f, .085f, .96f);
         static readonly Color Rule = new(.32f, .43f, .38f);
@@ -41,7 +56,7 @@ namespace KeepDriving
 
         private void Awake()
         {
-            terrainStream = GetComponent<TerrainStream>();
+            if (!terrainStream) terrainStream = GetComponent<TerrainStream>();
             range = ClampWidth(startingWidth);
             relief = new BakedMinimap();
         }
@@ -49,8 +64,12 @@ namespace KeepDriving
         private void Update()
         {
             relief.Pump();
-            if (!spawnPrefetched && terrainStream.HasSource)
-                spawnPrefetched = relief.Prefetch(terrainStream.ToMapPosition(terrainStream.SpawnPosition), range);
+            if (!spawnPrefetched && terrainStream && terrainStream.HasSource)
+            {
+                Rect map = MapRect(new Rect(0, 0, Screen.width, Screen.height));
+                float extent = range * Mathf.Max(1f, map.height / map.width);
+                spawnPrefetched = relief.Prefetch(terrainStream.ToMapPosition(terrainStream.SpawnPosition), extent);
+            }
         }
 
         private float ClampWidth(float width)
@@ -77,24 +96,19 @@ namespace KeepDriving
                 nextNodeScan = Time.unscaledTime + 1f;
             }
 
-            float panStep = Mathf.Min(PanStep, range / 20f);
+            Rect map = MapRect(new Rect(0, 0, Screen.width, Screen.height));
+            float worldHeight = range * map.height / map.width;
+            float panStep = Mathf.Min(PanStep, Mathf.Min(range, worldHeight) / 20f);
             center = new Vector2(Mathf.Round(position.x / panStep), Mathf.Round(position.z / panStep)) * panStep;
             bool hasMap = terrainStream && terrainStream.HasSource;
             Rect world = default;
             if (hasMap)
             {
                 Vector2 mapCenter = terrainStream.ToMapPosition(new Vector3(center.x, 0, center.y));
-                world = new Rect(mapCenter.x - range * .5f, mapCenter.y - range * .5f, range, range);
+                world = new Rect(mapCenter.x - range * .5f, mapCenter.y - worldHeight * .5f, range, worldHeight);
             }
 
-            float size = Mathf.Clamp(Screen.height * .29f, 120, 220);
-            var map = new Rect(Screen.width - size - 24, Screen.height - size - 42, size, size);
-            var frame = Rect.MinMaxRect(map.xMin - 8, map.yMin - 26, map.xMax + 8, map.yMax + 28);
-            Fill(frame, Rule);
-            Fill(new Rect(frame.x + 1, frame.y + 1, frame.width - 2, frame.height - 2), Frame);
-            GUI.Label(new Rect(map.x, map.y - 23, size, 19), "LOCAL TERRAIN", left);
-            GUI.Label(new Rect(map.x, map.y - 23, size, 19), "N ↑", right);
-            Fill(map, Unmapped);
+            DrawFrame(map);
             if (hasMap) relief.Draw(map, world);
 
             DrawGrid(map);
@@ -108,26 +122,62 @@ namespace KeepDriving
             {
                 if (!marker || !marker.CanDraw) continue;
                 Vector2 delta = Project(marker.Position, map) - map.center;
-                float edge = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y));
-                float limit = Mathf.Max(0, (map.width - marker.Size) * .5f - 2f);
-                if (edge > limit) delta *= limit / edge;
+                delta /= Mathf.Max(1f, EdgeRatio(delta, map, marker.Size * .5f + 2f));
                 marker.Draw(map.center + delta);
             }
             DrawIcon(arrow, Project(position, map), 18, heading, Mint);
 
             DrawIcon(diamond, new Vector2(map.x + 5, map.yMax + 13), 9, 0, Amber);
-            GUI.Label(new Rect(map.x + 14, map.yMax + 4, size - 14, 18), "SATELLITE NODE", left);
-            GUI.Label(new Rect(map.x, map.yMax + 4, size, 18), (range >= 1000f ? $"{range / 1000f:0.#} km" : $"{range:0.#} m"), right);
+            DrawLegend(map, range);
         }
+
+        Rect MapRect(Rect viewport)
+        {
+            float width = Mathf.Clamp(viewport.height * widthFractionOfScreenHeight, minimumScreenWidth,
+                Mathf.Max(minimumScreenWidth, maximumScreenWidth));
+            float height = Mathf.Clamp(viewport.height * heightFractionOfScreenHeight, minimumScreenHeight,
+                Mathf.Max(minimumScreenHeight, maximumScreenHeight));
+            return new Rect(viewport.xMax - width - rightInset, viewport.yMax - height - bottomInset, width, height);
+        }
+
+        void DrawFrame(Rect map)
+        {
+            var frame = Rect.MinMaxRect(map.xMin - 8, map.yMin - 26, map.xMax + 8, map.yMax + 28);
+            Fill(frame, Rule);
+            Fill(new Rect(frame.x + 1, frame.y + 1, frame.width - 2, frame.height - 2), Frame);
+            GUI.Label(new Rect(map.x, map.y - 23, map.width, 19), "LOCAL TERRAIN", left);
+            GUI.Label(new Rect(map.x, map.y - 23, map.width, 19), "N ↑", right);
+            Fill(map, Unmapped);
+        }
+
+        void DrawLegend(Rect map, float width)
+        {
+            GUI.Label(new Rect(map.x + 14, map.yMax + 4, map.width - 14, 18), "SATELLITE NODE", left);
+            GUI.Label(new Rect(map.x, map.yMax + 4, map.width, 18),
+                width >= 1000f ? $"{width / 1000f:0.#} km" : $"{width:0.#} m", right);
+        }
+
+#if UNITY_EDITOR
+        public void DrawScenePreview(Rect viewport)
+        {
+            if (!isActiveAndEnabled || Event.current.type != EventType.Repaint) return;
+            if (left == null) InitializeLabels();
+            Rect map = MapRect(viewport);
+            DrawFrame(map);
+            DrawGrid(map);
+            GUI.Label(new Rect(map.center.x - 6, map.center.y - 9, 16, 18), "▲", left);
+            GUI.Label(new Rect(map.x, map.yMax + 4, 14, 18), "◆", left);
+            DrawLegend(map, ClampWidth(startingWidth));
+        }
+#endif
 
         void DrawGrid(Rect map)
         {
             var grid = new Color(.66f, .8f, .72f, .17f);
             for (int i = 1; i < 4; i++)
             {
-                float offset = i * map.width / 4;
-                Fill(new Rect(map.x + offset, map.y, 1, map.height), grid);
-                Fill(new Rect(map.x, map.y + offset, map.width, 1), grid);
+                Fill(new Rect(map.x + i * map.width / 4, map.y, 1, map.height), grid);
+                Fill(new Rect(map.x, map.y + i * map.height / 4, map.width, 1), grid);
             }
         }
 
@@ -141,7 +191,7 @@ namespace KeepDriving
                     if (isCabin)
                     {
                         Vector2 point = Project(position, map);
-                        if (new Rect(map.x + 8, map.y + 8, map.width - 16, map.height - 16).Contains(point))
+                        if (EdgeRatio(point - map.center, map, 8f) <= 1f)
                             DrawIcon(house, point, 16, 0, CabinColor);
                     }
                     else
@@ -160,18 +210,21 @@ namespace KeepDriving
         void DrawNode(Vector3 position, Rect map)
         {
             Vector2 delta = Project(position, map) - map.center;
-            float limit = map.width * .5f - 8;
-            float edge = Mathf.Max(Mathf.Abs(delta.x), Mathf.Abs(delta.y));
-            if (edge > limit)
+            float edge = EdgeRatio(delta, map, 8f);
+            if (edge > 1f)
             {
                 float angle = Mathf.Atan2(delta.x, -delta.y) * Mathf.Rad2Deg;
-                DrawIcon(arrow, map.center + delta * (limit / edge), 12, angle, Amber);
+                DrawIcon(arrow, map.center + delta / edge, 12, angle, Amber);
             }
             else
             {
                 DrawIcon(diamond, map.center + delta, 14, 0, Amber);
             }
         }
+
+        static float EdgeRatio(Vector2 delta, Rect map, float padding) =>
+            Mathf.Max(Mathf.Abs(delta.x) / Mathf.Max(.001f, map.width * .5f - padding),
+                Mathf.Abs(delta.y) / Mathf.Max(.001f, map.height * .5f - padding));
 
         Vector2 Project(Vector3 point, Rect map)
         {
@@ -184,6 +237,11 @@ namespace KeepDriving
             arrow = CreateIcon("Minimap arrow", true);
             diamond = CreateIcon("Minimap node", false);
             house = CreateHouseIcon();
+            if (left == null) InitializeLabels();
+        }
+
+        void InitializeLabels()
+        {
             left = new GUIStyle(GUI.skin.label) { fontSize = 10, fontStyle = FontStyle.Bold };
             left.normal.textColor = Text;
             right = new GUIStyle(left) { alignment = TextAnchor.MiddleRight };
