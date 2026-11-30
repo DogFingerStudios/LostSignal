@@ -42,6 +42,7 @@ The prefab’s **Rigidbody → Mass** is `1200 kg`. The truck is kinematic, so M
 
 - **Total grass clumps.** In [WoodlandBiomes.GenerateGrass()](../Assets/KeepDriving/WoodlandBiomes.cs#L171), `ClumpsPerSquareMeter = .095f` is the shared maximum-density target before exclusions. Each cell's expected count is `vegetation_density × ClumpsPerSquareMeter × cell area × local variation`. Variation ranges from `0.65` to `1.35`. The code randomly rounds fractional counts and caps each cell at 16 clumps. Raise `ClumpsPerSquareMeter` to add more of every grass type. A biome density of `0` removes its generated clumps while leaving ground paint in place.
 - **How much of each grass type.** In [TerrainStream.LoadGrassland()](../Assets/KeepDriving/TerrainStream.cs#L860), the two `weights.Add` calls control the mix. With the current scene slots, `grass01.tga` gets 78%, `grass02.tga` 2%, Short Meadow Tuft 17%, and Tall Meadow Tuft 3%. Raise one weight to give that type a larger share of the same total. The weights are relative and follow the order of valid assets in the billboard and mesh lists.
+- **Billboard grass tint.** In `LoadGrassland()`, `healthyColor` and `dryColor` set the billboard color range. The main grass uses olive RGB `(0.30, 0.36, 0.17)` and dark olive `(0.15, 0.18, 0.09)`. The accent grass uses muted straw RGB `(0.38, 0.39, 0.24)` and darker straw `(0.23, 0.21, 0.12)`. [Billboard tint settings](../Assets/KeepDriving/TerrainStream.cs#L880)
 - **Ground texture blend.** `NewGrasslandGroundShare = .45f` gives grassland 45% ambientCG Grass 002 and 55% original `ground01.tga`. This changes the terrain paint, while clump density is controlled separately. [Blend setting](../Assets/KeepDriving/TerrainStream.cs#L56) · [Paint calculation](../Assets/KeepDriving/TerrainStream.cs#L744)
 - **Grid and rendering.** `GrassDetailResolution = 128` sets the per-tile placement grid. Because the formula accounts for cell area, raising resolution mainly gives finer placement and more work per tile. The starting tile uses its existing detail resolution when preserving authored details. Unity's **Detail Density** and **Detail Distance** on the source terrain are copied to streamed tiles and affect how much of the generated detail is drawn. [Grid setting](../Assets/KeepDriving/TerrainStream.cs#L114) · [Terrain detail settings](../Assets/KeepDriving/TerrainStream.cs#L635)
 
@@ -53,3 +54,15 @@ Select the top-level **Minimap** GameObject in the KeepDriving Hierarchy to see 
 - **Size on screen.** In the Minimap Inspector, **Screen Width** and **Screen Height** each have their own screen-height fraction and pixel limits. The scene starts with a fraction of 0.5 and limits of 120–220 px on both axes. Raise **Maximum Screen Width** to allow a wider map. Increase **Width Fraction Of Screen Height** too if the desired width does not reach that cap. [Layout fields](../Assets/KeepDriving/Minimap.cs#L11)
 - **Position on screen.** **Right Inset** and **Bottom Inset** default to 24 px and 42 px. Increase the right inset to move the square left, or the bottom inset to move it up. The frame extends 8 px on each side, 26 px above, and 28 px below. [Layout calculation](../Assets/KeepDriving/Minimap.cs#L134)
 - **Zoom and world coverage.** **Starting Width**, **Minimum Width**, and **Maximum Width** are 300 m, 10 m, and 50,000 m. These control east–west coverage. North–south coverage follows the map aspect ratio, keeping the same scale on both axes.
+
+## Daylight
+
+Select **Sun** in the KeepDriving Hierarchy. In its Light component, **Intensity** is `1.3` and **Color** is warm white RGB `(1.00, 0.96, 0.89)`. The previous settings were intensity `2` and pure white. Adjust intensity to change direct daylight, or move the color toward white to reduce the warm tint. [Sun Light settings](../Assets/Scenes/KeepDriving.unity#L695)
+
+## Distance fog
+
+In Unity, open **Window → Rendering → Lighting → Environment → Other Settings**. The KeepDriving scene uses **Linear** fog with **Start 90 m**, **End 425 m**, and gray-green RGB **(0.42, 0.47, 0.44)**. Lower Start to bring haze closer or raise End to keep the background clearer. Adjust the fog color against the horizon. [Scene fog settings](../Assets/Scenes/KeepDriving.unity#L17)
+
+## Color grade
+
+Select **Daylight Color Grade** in the Hierarchy and open its Volume profile. **Color Adjustments** uses **Post Exposure −0.2 EV** and **Saturation −12**. Move either value toward zero for a brighter or more colorful look. **Player Camera** has **Post Processing** enabled. The scene profile also zeros out Bloom and Vignette and sets Tonemapping to None so the pipeline sample profile does not add those effects. [Daylight Volume profile](../Assets/Settings/KeepDrivingDaylightProfile.asset)
