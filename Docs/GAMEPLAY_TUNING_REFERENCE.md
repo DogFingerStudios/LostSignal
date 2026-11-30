@@ -2,6 +2,19 @@
 
 Keep Driving source locations for the road materials and truck ground contact settings we discussed. Values below reflect the project files checked on November 29, 2026.
 
+## Third-person camera zoom
+
+Scroll up to move the camera closer and down to move it farther away. Walking and driving keep separate zoom distances. The wheel controls the camera during third-person gameplay.
+
+In the **KeepDriving** scene, select the GameObject with the **Prototype Controller** component and edit these fields. Values are distances from the camera pivot in meters.
+
+| Inspector field | X (nearest) | Y (farthest) | Starting distance |
+| --- | --- | --- | --- |
+| Walking Camera Zoom Range | 3.5 m | 7 m | 4 m |
+| Driving Camera Zoom Range | 6 m | 11 m | 7 m |
+
+Lower X to allow closer zoom or raise Y to allow wider zoom. Keep Y at least as large as X. The camera can temporarily pull closer to avoid obstacles. The defaults and `CameraZoomStep` are in [PrototypeController.cs](../Assets/KeepDriving/PrototypeController.cs#L25).
+
 ## Road and trail appearance
 
 In Unity, select the route material under `Assets/_Game/Textures`. Edit **Tint → Alpha** for center opacity, **Tint → RGB** for color and brightness, or **Edge Fade Width (m)** for the fade along both shoulders.

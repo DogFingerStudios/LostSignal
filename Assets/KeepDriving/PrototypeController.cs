@@ -23,6 +23,13 @@ namespace KeepDriving
         [SerializeField] Rigidbody workTruckPrefab;
         [System.NonSerialized] public Rigidbody car;
         public Camera view;
+        [SerializeField, Tooltip("Third-person walking zoom limits in meters: X is nearest, Y is farthest.")]
+        private Vector2 walkingCameraZoomRange = new Vector2(3.5f, 7f);
+        [SerializeField, Tooltip("Third-person driving zoom limits in meters: X is nearest, Y is farthest.")]
+        private Vector2 drivingCameraZoomRange = new Vector2(6f, 11f);
+        private float walkingCameraDistance = 4f;
+        private float drivingCameraDistance = 7f;
+        private const float CameraZoomStep = .5f;
         [System.NonSerialized] public AudioSource horn;
         [SerializeField] AudioClip tyreSkidClip;
         AudioSource tyreSkid;
@@ -381,6 +388,19 @@ namespace KeepDriving
 
             if (zoom != 0 && minimap) minimap.Zoom(zoom);
 
+            if (thirdPerson && mouse != null)
+            {
+                float scroll = mouse.scroll.ReadValue().y;
+                if (scroll != 0f)
+                {
+                    float adjustment = Mathf.Sign(scroll) * CameraZoomStep;
+                    if (driving)
+                        drivingCameraDistance = ClampCameraDistance(drivingCameraDistance - adjustment, drivingCameraZoomRange);
+                    else
+                        walkingCameraDistance = ClampCameraDistance(walkingCameraDistance - adjustment, walkingCameraZoomRange);
+                }
+            }
+
             Vector2 look = mouse != null ? mouse.delta.ReadValue() * .12f : Vector2.zero;
             if (driving && look.sqrMagnitude > 0f) lastDrivingLook = Time.unscaledTime;
             yaw += look.x;
@@ -708,7 +728,9 @@ namespace KeepDriving
             if (thirdPerson)
             {
                 Vector3 pivot = driving ? car.transform.position + Vector3.up * 1.9f : anchor + Vector3.up * .35f;
-                float distance = driving ? 7 : 4;
+                float distance = driving
+                    ? ClampCameraDistance(drivingCameraDistance, drivingCameraZoomRange)
+                    : ClampCameraDistance(walkingCameraDistance, walkingCameraZoomRange);
                 position = pivot - look * Vector3.forward * distance;
                 // Ignore the controlled body, but pull the camera in before other obstacles.
                 int count = Physics.SphereCastNonAlloc(pivot, .15f, (position - pivot).normalized, cameraHits, distance, ~0, QueryTriggerInteraction.Ignore);
@@ -726,6 +748,12 @@ namespace KeepDriving
             }
             view.transform.SetPositionAndRotation(position, look);
             UpdateSkidMarks();
+        }
+
+        private static float ClampCameraDistance(float distance, Vector2 range)
+        {
+            float nearest = Mathf.Max(.2f, range.x);
+            return Mathf.Clamp(distance, nearest, Mathf.Max(nearest, range.y));
         }
 
         bool NearCar() => FindNearbyTruck() != null;
