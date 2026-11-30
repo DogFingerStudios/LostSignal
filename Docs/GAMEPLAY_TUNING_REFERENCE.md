@@ -2,15 +2,6 @@
 
 Keep Driving source locations for the road materials and truck ground contact settings we discussed. Values below reflect the project files checked on November 29, 2026.
 
-## Terrain smoothing
-
-In the **KeepDriving** scene, select the GameObject with **Terrain Stream** and adjust:
-
-- **Terrain Smoothing Radius** (default **35 m**). Higher values round hills over a wider area. Try **50 m** if ridges still look sharp.
-- **Terrain Smoothing Strength** (default **0.75**). Increase toward **1** for more smoothing or decrease toward **0** to retain more of the original terrain. A radius or strength of **0** disables smoothing.
-
-These settings apply to generated terrain before roads and water are placed. The authored starting tile keeps its existing shape, and neighboring tiles blend into it. Restart Play Mode after changing the settings. [TerrainStream.cs](../Assets/KeepDriving/TerrainStream.cs#L21)
-
 ## Third-person camera zoom
 
 Scroll up to move the camera closer and down to move it farther away. Walking and driving keep separate zoom distances. The wheel controls the camera during third-person gameplay.

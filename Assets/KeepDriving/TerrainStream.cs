@@ -18,10 +18,6 @@ namespace KeepDriving
         private WoodlandBiomes _siteClearings;
         [SerializeField] private TextAsset elevation;
         [SerializeField] private TextAsset elevationControlPoints;
-        [SerializeField, Min(0f), Tooltip("Distance in meters used to round hills on generated terrain.")]
-        private float terrainSmoothingRadius = 35f;
-        [SerializeField, Range(0f, 1f), Tooltip("Blend between original and smoothed map elevation.")]
-        private float terrainSmoothingStrength = .75f;
         [SerializeField] private Node satelliteDish;
         [SerializeField] private GameObject cabinPrefab;
         [SerializeField] private TextAsset roadsGeoJson;
@@ -170,7 +166,7 @@ namespace KeepDriving
             int resolution = _sourceData.heightmapResolution;
             _sourceHeights = _sourceData.GetHeights(0, 0, resolution, resolution);
             // Keep the authored scene in place and align its local vertical datum at the spawn.
-            _datumOffset = GetSpawnPosition(Vector2.zero, 0f).y - SampleMapElevation(_spawn.East, _spawn.North);
+            _datumOffset = GetSpawnPosition(Vector2.zero, 0f).y - _elevation.Sample(_spawn.East, _spawn.North);
             _baseY = Mathf.Min(_origin.y, _elevation.Min + _datumOffset) - RiverDepth;
             _heightRange = Mathf.Max(_origin.y + _sourceData.size.y, _elevation.Max + _datumOffset) - _baseY;
             _source.allowAutoConnect = false;
@@ -527,23 +523,9 @@ namespace KeepDriving
             float distance = Mathf.Max(Mathf.Abs(localX - edgeX), Mathf.Abs(localZ - edgeZ));
             if (distance == 0f) return SampleSourceEdge(edgeX, edgeZ);
 
-            float height = SampleMapElevation(east, north) + _datumOffset;
+            float height = _elevation.Sample(east, north) + _datumOffset;
             if (distance >= 1f) return height;
             return Mathf.Lerp(SampleSourceEdge(edgeX, edgeZ), height, Mathf.SmoothStep(0, 1, distance));
-        }
-
-        private float SampleMapElevation(double east, double north)
-        {
-            float original = _elevation.Sample(east, north);
-            float radius = terrainSmoothingRadius;
-            if (radius <= 0f || terrainSmoothingStrength <= 0f) return original;
-
-            // Sample in map coordinates so both sides of a tile boundary agree.
-            double west = Math.Max(0d, east - radius), eastward = Math.Min(YanorraMap.WorldSize, east + radius);
-            double south = Math.Max(0d, north - radius), northward = Math.Min(YanorraMap.WorldSize, north + radius);
-            float average = (original * 4f + _elevation.Sample(west, north) + _elevation.Sample(eastward, north)
-                + _elevation.Sample(east, south) + _elevation.Sample(east, northward)) / 8f;
-            return Mathf.Lerp(original, average, terrainSmoothingStrength);
         }
 
         private float SampleSourceEdge(float u, float v)
