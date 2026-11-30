@@ -463,9 +463,9 @@ MonoBehaviour:
   - {fileID: 2800000, guid: e3f873c56651ccd4a83ab80769dd19f3, type: 3}
   streamingGridSize: 1
   grassAndWoodlandGround: {fileID: 2800000, guid: ffbc4ff073065254585f69e966389160, type: 3}
-  grasslandGround: {fileID: 2800000, guid: c1e77ab8e59f440690fa2fe04ba87d5c, type: 3}
-  grasslandGroundNormal: {fileID: 2800000, guid: a46929746f674af680449230834321e0, type: 3}
-  grasslandGroundMask: {fileID: 2800000, guid: 1a5f953ed6c34594969efe656dfb6da0, type: 3}
+  grasslandGround: {fileID: 2800000, guid: 422cdb17b16b4b7898e69aa7d427aebd, type: 3}
+  grasslandGroundNormal: {fileID: 2800000, guid: 7e0fd13cf97241049db515b96b0d3361, type: 3}
+  grasslandGroundMask: {fileID: 2800000, guid: 7ee8fbfe3f2445dd91cbe98d54c1946c, type: 3}
   scrubAndBarrenGround: {fileID: 2800000, guid: 5edd0aaa57578b84da829c036eecf914, type: 3}
 --- !u!114 &919439686
 MonoBehaviour:
