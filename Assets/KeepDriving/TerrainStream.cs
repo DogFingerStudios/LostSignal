@@ -48,10 +48,13 @@ namespace KeepDriving
 
         [Header("Biome Ground")]
         [SerializeField] private Texture2D grassAndWoodlandGround;
+        [SerializeField] private Texture2D grasslandGround, grasslandGroundNormal, grasslandGroundMask;
         [SerializeField] private Texture2D scrubAndBarrenGround;
 
         private const int BiomePaintResolution = 128;
-        private const byte WetlandMask = 4;
+        private const byte GrasslandSurface = 4;
+        private const float NewGrasslandGroundShare = .45f;
+        private const byte WetlandMask = 8;
         private const float WetlandOpacity = .42f;
         private readonly List<(WoodlandBiomes Area, byte Surface)> _groundBiomes = new();
         private TerrainLayer[] _biomeLayers;
@@ -107,9 +110,11 @@ namespace KeepDriving
         private static readonly ProfilerMarker UnloadTilesMarker = new("TerrainStream.UnloadTiles");
         private static readonly ProfilerMarker AttachRoutesMarker = new("TerrainStream.AttachRoutes");
         private static readonly ProfilerMarker CarveWaterMarker = new("TerrainStream.CarveWater");
+        private static readonly ProfilerMarker InstallGrasslandMarker = new("TerrainStream.InstallGrassland");
         private const int GrassDetailResolution = 128;
         private WoodlandBiomes _grassland;
         private DetailPrototype[] _grassPrototypes;
+        private float[] _grassVariantWeights;
         private WoodlandBiomes _woodland;
         private TreePrototype[] _woodlandPrototypes;
         private Task<(float[,] Ground, float[,] Carved, TreeInstance[] Trees, List<int[,]> Grass, byte[,] Paint)> _pendingHeights;
@@ -191,8 +196,9 @@ namespace KeepDriving
             LoadGrassland();
             LoadBiomeGround();
             var startingTrees = PrepareWoodland(_spawn.Tile, CancellationToken.None);
-            var startingGrass = PrepareGrassland(_spawn.Tile,
-                _sourceData.detailResolution > 0 ? _sourceData.detailResolution : GrassDetailResolution, CancellationToken.None);
+            int startingGrassResolution = _sourceData.detailResolution > 0 && _sourceData.detailPrototypes.Length > 0
+                ? _sourceData.detailResolution : GrassDetailResolution;
+            var startingGrass = PrepareGrassland(_spawn.Tile, startingGrassResolution, CancellationToken.None);
             var startingPaint = PrepareBiomePaint(_spawn.Tile, _sourceData.alphamapResolution);
             bool hasStartingClearings = _siteClearings != null && _siteClearings.OverlapsTile(_spawn.Tile);
             if (HasWater(_spawn.Tile) || startingTrees is { Length: > 0 } || startingGrass != null || startingPaint != null || hasStartingClearings)
@@ -674,7 +680,7 @@ namespace KeepDriving
             if (!biomesGeoJson || !grassAndWoodlandGround || !scrubAndBarrenGround) return;
             try
             {
-                _groundBiomes.Add((new WoodlandBiomes(biomesGeoJson, 0, "grassland"), 1));
+                _groundBiomes.Add((new WoodlandBiomes(biomesGeoJson, 0, "grassland"), GrasslandSurface));
                 _groundBiomes.Add((new WoodlandBiomes(biomesGeoJson, 0, "woodland"), 1));
                 _groundBiomes.Add((new WoodlandBiomes(biomesGeoJson, 0, "scrubland"), 2));
                 _groundBiomes.Add((new WoodlandBiomes(biomesGeoJson, 0, "barren ground"), 2));
@@ -682,11 +688,16 @@ namespace KeepDriving
                 _wetlandTint = new Texture2D(1, 1, TextureFormat.RGBA32, false) { name = "Wetland blue tint" };
                 _wetlandTint.SetPixel(0, 0, new Color(.18f, .48f, .61f));
                 _wetlandTint.Apply(false, true);
+                var meadow = CreateBiomeLayer("Grassland", grasslandGround ? grasslandGround : grassAndWoodlandGround);
+                meadow.normalMapTexture = grasslandGroundNormal;
+                meadow.maskMapTexture = grasslandGroundMask;
+                meadow.normalScale = .75f;
                 _biomeLayers = new[]
                 {
-                    CreateBiomeLayer("Grassland and Woodland", grassAndWoodlandGround),
+                    CreateBiomeLayer("Woodland", grassAndWoodlandGround),
                     CreateBiomeLayer("Scrubland and Barren Ground", scrubAndBarrenGround),
-                    CreateBiomeLayer("Wetland Tint", _wetlandTint)
+                    CreateBiomeLayer("Wetland Tint", _wetlandTint),
+                    meadow
                 };
             }
             catch (Exception error)
@@ -730,7 +741,12 @@ namespace KeepDriving
                 int surface = mask[z, x] & (WetlandMask - 1);
                 bool wetland = (mask[z, x] & WetlandMask) != 0;
                 float dryWeight = wetland ? 1f - WetlandOpacity : 1f;
-                if (surface > 0 || original == null)
+                if (surface == GrasslandSurface)
+                {
+                    paint[z, x, baseCount] = dryWeight * (1f - NewGrasslandGroundShare);
+                    paint[z, x, baseCount + GrasslandSurface - 1] = dryWeight * NewGrasslandGroundShare;
+                }
+                else if (surface > 0 || original == null)
                     paint[z, x, baseCount + Mathf.Max(0, surface - 1)] = dryWeight;
                 else
                     for (int i = 0; i < baseCount; i++) paint[z, x, i] = original[z, x, i] * dryWeight;
@@ -845,21 +861,44 @@ namespace KeepDriving
         {
             if (!biomesGeoJson) return;
             var prototypes = new List<DetailPrototype>();
-            foreach (GameObject prefab in grasslandGrassPrefabs ?? Array.Empty<GameObject>())
-                if (prefab && !prefab.scene.IsValid())
-                    prototypes.Add(new DetailPrototype { prototype = prefab, usePrototypeMesh = true,
-                        renderMode = DetailRenderMode.VertexLit, useInstancing = true, noiseSeed = 17 + prototypes.Count });
+            var weights = new List<float>();
             foreach (Texture2D texture in grasslandGrassTextures ?? Array.Empty<Texture2D>())
-                if (texture)
-                    prototypes.Add(new DetailPrototype { prototypeTexture = texture, renderMode = DetailRenderMode.GrassBillboard,
-                        noiseSeed = 17 + prototypes.Count, minWidth = .55f, maxWidth = 1.1f,
-                        minHeight = .45f, maxHeight = .9f, healthyColor = Color.white,
-                        dryColor = new Color(.87f, .79f, .60f) });
+            {
+                if (!texture) continue;
+                bool primary = prototypes.Count == 0;
+                weights.Add(primary ? .78f : .02f);
+                prototypes.Add(new DetailPrototype
+                {
+                    prototypeTexture = texture,
+                    renderMode = DetailRenderMode.GrassBillboard,
+                    minWidth = .5f,
+                    maxWidth = primary ? 4.16f : 2.14f,
+                    minHeight = primary ? .51f : .5f,
+                    maxHeight = primary ? 2.22f : 2.82f,
+                    noiseSpread = primary ? 5f : .5f,
+                    positionJitter = .33f,
+                    healthyColor = primary ? new Color(.263f, .537f, 0f) : new Color(.599f, .324f, 1f),
+                    dryColor = primary ? new Color(.041f, .206f, 0f) : Color.black,
+                    noiseSeed = 17 + prototypes.Count
+                });
+            }
+            bool firstMesh = true;
+            foreach (GameObject prefab in grasslandGrassPrefabs ?? Array.Empty<GameObject>())
+            {
+                if (!prefab || prefab.scene.IsValid()) continue;
+                weights.Add(firstMesh ? .17f : .03f);
+                firstMesh = false;
+                prototypes.Add(new DetailPrototype { prototype = prefab, usePrototypeMesh = true,
+                    renderMode = DetailRenderMode.VertexLit, useInstancing = true,
+                    minWidth = .85f, maxWidth = 1.25f, minHeight = .85f, maxHeight = 1.25f,
+                    positionJitter = .33f, noiseSeed = 17 + prototypes.Count });
+            }
             if (prototypes.Count == 0) return;
             try
             {
                 _grassland = new WoodlandBiomes(biomesGeoJson, prototypes.Count, "grassland");
                 _grassPrototypes = prototypes.ToArray();
+                _grassVariantWeights = weights.ToArray();
             }
             catch (Exception error)
             {
@@ -868,11 +907,12 @@ namespace KeepDriving
         }
 
         private List<int[,]> PrepareGrassland(Vector2Int key, int resolution, CancellationToken token) =>
-            _grassland?.GenerateGrass(key, resolution, point => ExcludeVegetation(key, point), token);
+            _grassland?.GenerateGrass(key, resolution, _grassVariantWeights, point => ExcludeVegetation(key, point), token);
 
         private void InstallGrassland(Terrain terrain, List<int[,]> layers)
         {
             if (layers == null) return;
+            using var sample = InstallGrasslandMarker.Auto();
             TerrainData data = terrain.terrainData;
             int resolution = layers[0].GetLength(0);
             var existing = data.detailPrototypes;
@@ -880,8 +920,17 @@ namespace KeepDriving
             if (data.detailResolution > 0)
                 for (int i = 0; i < existing.Length; i++)
                     previousLayers.Add(data.GetDetailLayer(0, 0, resolution, resolution, i));
-            else
+
+            if (data.detailResolution != resolution)
                 data.SetDetailResolution(resolution, 16);
+            if (existing.Length == 0)
+            {
+                data.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
+                data.wavingGrassStrength = .2f;
+                data.wavingGrassAmount = .3f;
+                data.wavingGrassSpeed = .25f;
+                data.wavingGrassTint = new Color(.7f, .6f, .5f);
+            }
 
             var prototypes = new List<DetailPrototype>(existing);
             prototypes.AddRange(_grassPrototypes);
