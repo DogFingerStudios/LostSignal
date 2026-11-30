@@ -877,8 +877,8 @@ namespace KeepDriving
                     maxHeight = primary ? 2.22f : 2.82f,
                     noiseSpread = primary ? 5f : .5f,
                     positionJitter = .33f,
-                    healthyColor = primary ? new Color(.263f, .537f, 0f) : new Color(.599f, .324f, 1f),
-                    dryColor = primary ? new Color(.041f, .206f, 0f) : Color.black,
+                    healthyColor = primary ? new Color(.30f, .36f, .17f) : new Color(.38f, .39f, .24f),
+                    dryColor = primary ? new Color(.15f, .18f, .09f) : new Color(.23f, .21f, .12f),
                     noiseSeed = 17 + prototypes.Count
                 });
             }
