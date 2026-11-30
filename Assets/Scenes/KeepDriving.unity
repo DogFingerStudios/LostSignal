@@ -453,11 +453,13 @@ MonoBehaviour:
   - {fileID: 1364922359172550, guid: 1aaf3ef80841d9c4990a27fee328eb1c, type: 3}
   - {fileID: 1214657917099862, guid: 78f6b68ad931a824c920d7b953612370, type: 3}
   - {fileID: 1743353957770956, guid: 4663d5cca4ed98548946e758cd5979e2, type: 3}
+  treeColliderRadius: 80
+  treeColliderBudgetMs: 1.5
   grasslandGrassPrefabs: []
   grasslandGrassTextures:
   - {fileID: 2800000, guid: 18023b893dedc2f41b2735582b22036c, type: 3}
   - {fileID: 2800000, guid: e3f873c56651ccd4a83ab80769dd19f3, type: 3}
-  streamingGridSize: 3
+  streamingGridSize: 1
   grassAndWoodlandGround: {fileID: 2800000, guid: ffbc4ff073065254585f69e966389160, type: 3}
   scrubAndBarrenGround: {fileID: 2800000, guid: 5edd0aaa57578b84da829c036eecf914, type: 3}
 --- !u!114 &919439686

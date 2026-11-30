@@ -1443,6 +1443,7 @@ MonoBehaviour:
   yawFadeEndSpeed: 36
   fullSteeringSpeed: 4
   handbrakeYawMultiplier: 1.25
+  gravityMultiplier: 1.5
   lowSpeedContactLimit: 7
   lowSpeedContactTolerance: 0.12
   contactTolerance: 0.003

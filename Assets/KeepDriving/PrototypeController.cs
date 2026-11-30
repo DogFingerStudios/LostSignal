@@ -530,7 +530,7 @@ namespace KeepDriving
 
             // A supported truck carries the vertical speed it gained climbing the slope.
             // At a crest, the ground can fall away faster than gravity pulls the truck down.
-            float gravity = Physics.gravity.y;
+            float gravity = Physics.gravity.y * carMotion.GravityMultiplier;
             float predictedHeight = position.y + (carVerticalSpeed + .5f * gravity * dt) * dt;
             Quaternion rotation = car.rotation;
             if (GroundPose(activeTruck, next, flat, 1f - Mathf.Exp(-10f * dt), out float supportHeight, out Quaternion supportRotation)
@@ -674,8 +674,6 @@ namespace KeepDriving
                 ground = hit;
             }
             if (nearest == float.PositiveInfinity) return false;
-            if (terrainStream && ground.collider is TerrainCollider)
-                ground.point += Vector3.up * terrainStream.LandRouteHeightOffset(ground.point);
             return true;
         }
 
@@ -973,7 +971,13 @@ namespace KeepDriving
             {
                 Vector3 point = car.transform.TransformPoint(new Vector3(i == 0 ? -.8f : .8f, 0, -1.65f));
                 bool contact = GroundAt(point, out var hit);
-                if (contact) skidMarks[i].transform.position = hit.point + hit.normal * .025f;
+                if (contact)
+                {
+                    float routeLift = terrainStream && hit.collider is TerrainCollider
+                        ? terrainStream.LandRouteHeightOffset(hit.point)
+                        : 0f;
+                    skidMarks[i].transform.position = hit.point + Vector3.up * routeLift + hit.normal * .025f;
+                }
                 skidMarks[i].emitting = skidding && contact;
             }
         }

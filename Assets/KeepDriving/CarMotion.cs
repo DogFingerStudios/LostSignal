@@ -38,12 +38,15 @@ namespace KeepDriving
         [SerializeField, Min(0f)] private float handbrakeYawMultiplier = 1.25f;
 
         [Header("Ground Contact")]
+        [SerializeField, Min(0f), Tooltip("Scales project gravity for the truck’s vertical motion.")]
+        private float gravityMultiplier = 1.5f;
         [SerializeField, Min(0f)] private float lowSpeedContactLimit = 7f;
         [SerializeField, Min(0f)] private float lowSpeedContactTolerance = .12f;
         [SerializeField, Min(0f)] private float contactTolerance = .003f;
 
         public float MaxForwardKmh => maxForwardKmh;
         public float MaxBoostedForwardKmh => maxBoostedForwardKmh;
+        public float GravityMultiplier => gravityMultiplier;
         public float OffRouteTraction => offRouteTraction;
 
         private const float KmhPerMetrePerSecond = 3.6f;

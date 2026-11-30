@@ -18,16 +18,18 @@ In Unity, select the route material under `Assets/_Game/Textures`. Edit **Tint �
 
 The earlier tuning pass used `0.94` opacity and a `0.5 m` base fade. To reproduce it, set both values on all three materials.
 
-## Truck jumping at road shoulders
+## Truck weight, gravity, and road shoulders
+
+Open the [ZIL130 Cover prefab](../Assets/ZIL130_MilitaryTruck/Prefabs/ZIL130_Cover.prefab) and edit **Car Motion → Ground Contact → Gravity Multiplier**. It defaults to `1.5`, about `14.7 m/s²` downward with standard project gravity. Increase it for shorter jumps and faster descents. A value of `1` uses the project gravity as-is. The controller applies this in its vertical motion calculation, including when it decides whether the truck stays in contact over a crest.
+
+The prefab’s **Rigidbody → Mass** is `1200 kg`. The truck is kinematic, so Mass and Use Gravity do not control its fall speed. Use **Gravity Multiplier** to tune how heavy it feels in the air.
 
 | Source location | What to tweak |
 | --- | --- |
-| [TerrainStream.cs — route definitions](../Assets/KeepDriving/TerrainStream.cs#L152) | The **third argument** to each `AddLandRoute()` call is the mesh's height above terrain in meters. Current values are `0.15` for dirt roads, `0.10` for service tracks, and `0.05` for footpaths. Smaller values bring the road closer to the terrain and can let terrain show through uneven sections. |
-| [PrototypeController.cs — GroundAt()](../Assets/KeepDriving/PrototypeController.cs#L663) | The current code adds the route height to terrain ray hits. This makes the tire support height step up at the shoulder. The previously discussed fix was to remove that addition from tire support while keeping it for skid mark placement. The current version still applies it to tire support. |
-| [PrototypeController.cs — grounded vertical speed](../Assets/KeepDriving/PrototypeController.cs#L534) | The controller carries the frame-to-frame rise in support height into the next physics step as vertical speed. This is how a height step can turn into a jump. Real slope and crest behavior also uses this calculation. |
-| [PrototypeController.cs — TireGroundGap](../Assets/KeepDriving/PrototypeController.cs#L91) | This is the tire clearance above the sampled surface, currently `0.01 m`. Increase it slightly if the treads clip the underlying terrain. |
-| [CarMotion.cs — Ground Contact](../Assets/KeepDriving/CarMotion.cs#L40) | `lowSpeedContactLimit` is `7 m/s`, `lowSpeedContactTolerance` is `0.12 m`, and `contactTolerance` is `0.003 m`. Higher tolerances keep the truck grounded across larger drops and also make it less likely to leave real crests. See [Car Motion](CAR_MOTION.md) for the rest of the driving settings. |
-
+| [CarMotion.cs](../Assets/KeepDriving/CarMotion.cs#L40) | `gravityMultiplier` is the serialized per-truck setting. `lowSpeedContactLimit` is `7 m/s`, `lowSpeedContactTolerance` is `0.12 m`, and `contactTolerance` is `0.003 m`. Raising the tolerances helps keep tires in contact over drops and can reduce jumps at crests. See [Car Motion](CAR_MOTION.md) for the rest of the driving settings. |
+| [PrototypeController.cs](../Assets/KeepDriving/PrototypeController.cs#L533) | The truck samples terrain and collider height for tire support. The road mesh lift is used for skid marks, so crossing a painted shoulder does not inject upward speed. A real rise in the terrain can still launch the truck at a crest. |
+| [PrototypeController.cs](../Assets/KeepDriving/PrototypeController.cs#L91) | `TireGroundGap` is tire clearance above the sampled surface, currently `0.01 m`. Increase it slightly if the treads clip into the ground. |
+| [TerrainStream.cs](../Assets/KeepDriving/TerrainStream.cs#L152) | The third argument to `AddLandRoute()` controls visual mesh height. The offsets are `0.15 m` for dirt roads, `0.10 m` for service tracks, and `0.05 m` for footpaths. |
 
 ## Woodland tree density
 
