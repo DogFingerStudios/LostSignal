@@ -668,7 +668,9 @@ namespace KeepDriving
                 && GroundAt(next + right * .9f, out var r) && GroundAt(next - right * .9f, out var l))
                 normal = Vector3.Cross(f.point - b.point, r.point - l.point).normalized;
             Vector3 up = Vector3.Slerp(truck.Body.rotation * Vector3.up, normal, tiltBlend);
-            rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, up), up);
+            // Follow the slope without allowing pitch or roll to steer the truck.
+            Vector3 slopeForward = Vector3.Cross(right, up);
+            rotation = Quaternion.LookRotation(slopeForward, up);
             height = float.NegativeInfinity;
             foreach (Vector3 contact in truck.TireContacts)
             {

@@ -577,11 +577,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.Minimap
   terrainStream: {fileID: 919439685}
-  widthFractionOfScreenHeight: 0.5
-  minimumScreenWidth: 120
+  widthFractionOfScreenHeight: 0.4
+  minimumScreenWidth: 90
   maximumScreenWidth: 364
-  heightFractionOfScreenHeight: 0.5
-  minimumScreenHeight: 120
+  heightFractionOfScreenHeight: 0.25
+  minimumScreenHeight: 90
   maximumScreenHeight: 225
   rightInset: 24
   bottomInset: 42

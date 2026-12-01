@@ -1435,7 +1435,7 @@ MonoBehaviour:
   lateralGrip: 7
   handbrakeLateralGrip: 1.3
   handbrakeSlideSpeed: 5
-  offRouteTraction: 0.76
+  offRouteTraction: 0.85
   steeringResponse: 5
   lowSpeedYawRate: 82
   highSpeedYawRate: 24
