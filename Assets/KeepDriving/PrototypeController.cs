@@ -23,7 +23,8 @@ namespace KeepDriving
             HumanBodyBones.Spine, HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm,
             HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm,
             HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg,
-            HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg
+            HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg,
+            HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot
         };
         readonly Transform[] jumpBones = new Transform[JumpJoints.Length];
         readonly Quaternion[] jumpBaseRotations = new Quaternion[JumpJoints.Length];
@@ -31,6 +32,7 @@ namespace KeepDriving
         Vector3 jumpBaseHipPosition;
         bool jumpPoseApplied, jumpInFlight, jumpHadLift;
         float jumpElapsed, jumpLanding;
+        bool movingJump, leftJumpLead;
         static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
         static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
         static readonly int RunState = Animator.StringToHash("Base Layer.Run");
@@ -441,6 +443,9 @@ namespace KeepDriving
                     verticalSpeed = Mathf.Sqrt(2f * 1.25f * 20f);
                     jumpInFlight = true;
                     jumpHadLift = false;
+                    movingJump = movement.sqrMagnitude > .01f;
+                    leftJumpLead = !jumpBones[7] || !jumpBones[8]
+                        || Vector3.Dot(jumpBones[7].position - jumpBones[8].position, player.transform.forward) >= 0f;
                     jumpElapsed = jumpLanding = 0f;
                 }
                 verticalSpeed -= 20f * Time.deltaTime;
@@ -903,7 +908,7 @@ namespace KeepDriving
             float movementThreshold = .15f * Time.deltaTime;
             bool moving = displacement.sqrMagnitude > Mathf.Max(.000001f, movementThreshold * movementThreshold);
 
-            int state = moving && !jumpInFlight ? (running ? RunState : WalkState) : IdleState;
+            int state = moving && (!jumpInFlight || movingJump) ? (running ? RunState : WalkState) : IdleState;
             if (walkingState == state) return;
             walkingAnimator.CrossFadeInFixedTime(state, .12f, 0);
             walkingState = state;
@@ -931,20 +936,45 @@ namespace KeepDriving
             jumpPoseApplied = true;
 
             float launch = jumpInFlight ? Mathf.SmoothStep(0f, 1f, jumpElapsed / .08f) : 0f;
-            float tuck = launch * Mathf.SmoothStep(.35f, 1f, Mathf.InverseLerp(-6f, 4f, verticalSpeed));
-            float impact = Mathf.Sin(Mathf.PI * jumpLanding / JumpLandingDuration);
+            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-4f, 4f, verticalSpeed));
+            float push = launch * (1f - Mathf.SmoothStep(0f, 1f, jumpElapsed / .2f));
+            float reach = launch * rise;
+            float touchdown = 1f - jumpLanding / JumpLandingDuration;
+            float impact = jumpLanding > 0f
+                ? Mathf.SmoothStep(0f, 1f, touchdown / .22f)
+                    * (1f - Mathf.SmoothStep(0f, 1f, (touchdown - .22f) / .78f))
+                : 0f;
             Vector3 right = walkingAnimator.transform.right;
 
-            Bend(0, right, 14f * launch + 24f * impact);
-            Bend(1, right, -48f * launch - 14f * impact);
-            Bend(2, right, -30f * launch - 14f * impact);
-            Bend(3, right, -25f * launch);
-            Bend(4, right, -38f * launch);
-            Bend(5, right, -55f * tuck - 28f * impact);
-            Bend(6, right, -30f * tuck - 28f * impact);
-            Bend(7, right, 70f * tuck + 53f * impact);
-            Bend(8, right, 53f * tuck + 53f * impact);
-            jumpHips.position -= walkingAnimator.transform.up * (.16f * impact);
+            int lead = leftJumpLead ? 0 : 1;
+            int trail = 1 - lead;
+            Transform root = walkingAnimator.transform;
+            float airborneWeight = launch * Mathf.SmoothStep(.25f, 1f, Mathf.InverseLerp(-7f, -2f, verticalSpeed));
+            Bend(0, right, 20f * push + 9f * reach + 16f * impact);
+            Bend(1 + lead, right, 22f * push + 17f * reach);
+            Bend(1 + trail, right, -38f * push - 30f * reach);
+            Bend(3 + trail, right, -24f * reach);
+
+            // Aim the legs at a jump pose so the running stride cannot cancel the knee lift.
+            AimJumpBone(5 + lead, 7 + lead, root.TransformDirection(new Vector3(0f, -1f, .35f + rise)), airborneWeight);
+            AimJumpBone(5 + trail, 7 + trail, root.TransformDirection(new Vector3(0f, -1f, -.45f)), airborneWeight);
+            AimJumpBone(7 + lead, 9 + lead, root.TransformDirection(new Vector3(0f, -1f, -.65f * rise)), airborneWeight);
+            AimJumpBone(7 + trail, 9 + trail, root.TransformDirection(new Vector3(0f, -1f, -1.45f * rise)), airborneWeight);
+            Bend(5 + lead, right, -15f * impact);
+            Bend(5 + trail, right, -15f * impact);
+            Bend(7 + lead, right, 29f * impact);
+            Bend(7 + trail, right, 29f * impact);
+            jumpHips.position -= walkingAnimator.transform.up * (.10f * impact);
+        }
+
+        void AimJumpBone(int joint, int child, Vector3 direction, float weight)
+        {
+            Transform bone = jumpBones[joint];
+            Transform end = jumpBones[child];
+            if (!bone || !end || weight <= 0f) return;
+
+            Quaternion turn = Quaternion.FromToRotation(end.position - bone.position, direction);
+            bone.rotation = Quaternion.Slerp(Quaternion.identity, turn, weight) * bone.rotation;
         }
 
         void Bend(int joint, Vector3 axis, float degrees)

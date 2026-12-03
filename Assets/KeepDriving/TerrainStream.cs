@@ -18,6 +18,10 @@ namespace KeepDriving
         private WoodlandBiomes _siteClearings;
         [SerializeField] private TextAsset elevation;
         [SerializeField] private TextAsset elevationControlPoints;
+        [SerializeField, Range(0f, 80f), Tooltip("Distance in meters used to round generated ridges.")]
+        private float terrainSmoothingRadius = 35f;
+        [SerializeField, Range(0f, 1f), Tooltip("Blend between raw and smoothed generated elevation.")]
+        private float terrainSmoothingStrength = .75f;
         [SerializeField] private Node satelliteDish;
         [SerializeField] private GameObject cabinPrefab;
         [SerializeField] private TextAsset roadsGeoJson;
@@ -501,21 +505,60 @@ namespace KeepDriving
         {
             int resolution = _sourceHeights.GetLength(0);
             var heights = new float[resolution, resolution];
+            int cells = resolution - 1;
+            double spacing = (double)TileSize / cells;
+            int stride = SmoothingStride(spacing);
+            int width = resolution + 2 * stride;
+            var raw = new float[width, width];
+            int startX = key.x * cells, startZ = key.y * cells;
+
+            // Include samples beyond the tile edge so adjacent tiles use the same filter inputs.
+            for (int z = 0; z < width; z++)
+            {
+                token.ThrowIfCancellationRequested();
+                double north = (startZ + z - stride) * spacing;
+                for (int x = 0; x < width; x++)
+                    raw[z, x] = _elevation.Sample((startX + x - stride) * spacing, north);
+            }
+
             for (int z = 0; z < resolution; z++)
             {
                 token.ThrowIfCancellationRequested();
-                double v = z / (resolution - 1.0);
                 for (int x = 0; x < resolution; x++)
                 {
-                    double u = x / (resolution - 1.0);
-                    float height = SampleGround((key.x + u) * TileSize, (key.y + v) * TileSize);
+                    int row = z + stride, column = x + stride;
+                    float center = raw[row, column];
+                    float smoothed = stride == 0 ? center : BlendElevation(center,
+                        raw[row, column - stride], raw[row, column + stride],
+                        raw[row - stride, column], raw[row + stride, column]);
+                    float height = BlendSourceEdge((startX + x) * spacing, (startZ + z) * spacing, smoothed);
                     heights[z, x] = Mathf.Clamp01((height - _baseY) / _heightRange);
                 }
             }
             return heights;
         }
 
+        private int SmoothingStride(double spacing) => terrainSmoothingStrength <= 0f
+            ? 0 : (int)Math.Round(Math.Clamp(terrainSmoothingRadius, 0f, 80f) / spacing);
+
+        private float BlendElevation(float center, float west, float east, float south, float north)
+        {
+            float average = (4f * center + west + east + south + north) * .125f;
+            return Mathf.Lerp(center, average, terrainSmoothingStrength);
+        }
+
         private float SampleGround(double east, double north)
+        {
+            double spacing = (double)TileSize / (_sourceHeights.GetLength(0) - 1);
+            double radius = SmoothingStride(spacing) * spacing;
+            float center = _elevation.Sample(east, north);
+            float height = radius == 0d ? center : BlendElevation(center,
+                _elevation.Sample(east - radius, north), _elevation.Sample(east + radius, north),
+                _elevation.Sample(east, north - radius), _elevation.Sample(east, north + radius));
+            return BlendSourceEdge(east, north, height);
+        }
+
+        private float BlendSourceEdge(double east, double north, float elevation)
         {
             float localX = (float)(east / TileSize - _spawn.Tile.x);
             float localZ = (float)(north / TileSize - _spawn.Tile.y);
@@ -523,7 +566,7 @@ namespace KeepDriving
             float distance = Mathf.Max(Mathf.Abs(localX - edgeX), Mathf.Abs(localZ - edgeZ));
             if (distance == 0f) return SampleSourceEdge(edgeX, edgeZ);
 
-            float height = _elevation.Sample(east, north) + _datumOffset;
+            float height = elevation + _datumOffset;
             if (distance >= 1f) return height;
             return Mathf.Lerp(SampleSourceEdge(edgeX, edgeZ), height, Mathf.SmoothStep(0, 1, distance));
         }

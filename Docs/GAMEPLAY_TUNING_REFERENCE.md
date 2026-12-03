@@ -79,3 +79,14 @@ In Unity, open **Window → Rendering → Lighting → Environment → Other Set
 ## Color grade
 
 Select **Daylight Color Grade** in the Hierarchy and open its Volume profile. **Color Adjustments** uses **Post Exposure −0.2 EV** and **Saturation −12**. Move either value toward zero for a brighter or more colorful look. **Player Camera** has **Post Processing** enabled. The scene profile also zeros out Bloom and Vignette and sets Tonemapping to None so the pipeline sample profile does not add those effects. [Daylight Volume profile](../Assets/Settings/KeepDrivingDaylightProfile.asset)
+
+## Generated hill and ridge smoothing
+
+Select the terrain object with **Terrain Stream** in the KeepDriving scene. Restart Play mode after changing either control so the tiles are regenerated.
+
+| Inspector setting | Default | Effect |
+|---|---:|---|
+| Terrain Smoothing Radius | 35 m | Increase to round ridges over a wider area. The radius rounds to the nearest heightmap sample interval and supports values from 0 to 80 m. |
+| Terrain Smoothing Strength | 0.75 | Increase toward 1 to use more of the filtered height. Set to 0 to use raw map elevations. |
+
+Smoothing applies to generated tiles. Tiles share filter samples across their borders and blend into the authored starting terrain. **Streaming Grid Size** controls how many tiles load around the player independently of smoothing.

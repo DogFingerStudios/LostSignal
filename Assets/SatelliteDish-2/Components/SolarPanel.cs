@@ -3,20 +3,15 @@ using UnityEngine;
 public class SolarPanel : NodeComponent
 {
     public float SurfaceVisible = 1.0f;
-    public float RatedOutputWatts = 300.0f;
+    public float RatedOutputWatts = 400.0f;
     public float CurrentOutputWatts = 0.0f;
     public bool IsConnected = true;
 
-    void Tick()
+    public float Tick(float sunlightFactor)
     {
-        if (IsConnected)
-        {
-            // Simulate solar panel output based on surface visibility
-            CurrentOutputWatts = SurfaceVisible * RatedOutputWatts;
-        }
-        else
-        {
-            CurrentOutputWatts = 0.0f;
-        }
+        CurrentOutputWatts = IsConnected
+            ? Mathf.Max(0.0f, RatedOutputWatts) * Mathf.Clamp01(SurfaceVisible) * Mathf.Clamp01(sunlightFactor)
+            : 0.0f;
+        return CurrentOutputWatts;
     }
 }

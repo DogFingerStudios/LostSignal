@@ -231,6 +231,28 @@ namespace KeepDriving
             Label range = AddMetric(fields, "SIGNAL RANGE", "", 14);
             Label batteries = AddMetric(fields, "BATTERY COUNT", "", 14);
 
+            var powerFields = Row(details);
+            powerFields.style.marginTop = 8;
+            powerFields.style.display = DisplayStyle.None;
+            Label capacity = AddMetric(powerFields, "BATTERY CAPACITY", "", 14);
+            Label draw = AddMetric(powerFields, "POWER DRAW", "", 14);
+            Label charge = AddMetric(powerFields, "BATTERY CHARGE", "", 14);
+
+            Node selectedNode = null;
+            void RefreshPower()
+            {
+                if (!selectedNode) return;
+
+                var (capacityWh, chargeWh) = selectedNode.GetBatteryEnergy();
+                capacity.text = $"{capacityWh:0.#} Wh";
+                draw.text = $"{selectedNode.PowerDrawWatts:0.#} W";
+                charge.text = capacityWh > 0
+                    ? $"{chargeWh:0.#} Wh ({chargeWh / capacityWh:P0})"
+                    : $"{chargeWh:0.#} Wh";
+            }
+
+            details.schedule.Execute(RefreshPower).Every(500);
+
             var buttons = new Button[nodes.Count];
             for (int index = 0; index < nodes.Count; index++)
             {
@@ -243,7 +265,10 @@ namespace KeepDriving
                     heading.text = node.NodeName;
                     range.text = $"{node.Range} km";
                     batteries.text = node.BatteryCount.ToString();
+                    selectedNode = node;
+                    RefreshPower();
                     fields.style.display = DisplayStyle.Flex;
+                    powerFields.style.display = DisplayStyle.Flex;
                 });
                 button.style.minHeight = 33;
                 button.style.unityTextAlign = TextAnchor.MiddleLeft;
