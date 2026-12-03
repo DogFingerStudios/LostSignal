@@ -17,6 +17,20 @@ namespace KeepDriving
         [SerializeField] Vector3 driverHeadPosition = new Vector3(-.48f, 1.14f, 1.24f);
         Animator walkingAnimator;
         int walkingState;
+        const float JumpLandingDuration = .22f;
+        static readonly HumanBodyBones[] JumpJoints =
+        {
+            HumanBodyBones.Spine, HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm,
+            HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm,
+            HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg,
+            HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg
+        };
+        readonly Transform[] jumpBones = new Transform[JumpJoints.Length];
+        readonly Quaternion[] jumpBaseRotations = new Quaternion[JumpJoints.Length];
+        Transform jumpHips;
+        Vector3 jumpBaseHipPosition;
+        bool jumpPoseApplied, jumpInFlight, jumpHadLift;
+        float jumpElapsed, jumpLanding;
         static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
         static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
         static readonly int RunState = Animator.StringToHash("Base Layer.Run");
@@ -277,6 +291,7 @@ namespace KeepDriving
 
         void Update()
         {
+            RestoreJumpPose();
             fieldPager?.Advance(Time.unscaledDeltaTime);
             if (terrainStream) terrainStream.Pump(driving ? car.position : player.transform.position);
             bool settledTruck = false;
@@ -420,18 +435,38 @@ namespace KeepDriving
                 else if (movement.sqrMagnitude > 0f)
                     player.transform.rotation = Quaternion.LookRotation(movement);
                 if (player.isGrounded && verticalSpeed < 0) verticalSpeed = -2;
-                if (player.isGrounded && keys.spaceKey.wasPressedThisFrame) verticalSpeed = Mathf.Sqrt(2f * 1.25f * 20f);
+                bool startedJump = player.isGrounded && keys.spaceKey.wasPressedThisFrame;
+                if (startedJump)
+                {
+                    verticalSpeed = Mathf.Sqrt(2f * 1.25f * 20f);
+                    jumpInFlight = true;
+                    jumpHadLift = false;
+                    jumpElapsed = jumpLanding = 0f;
+                }
                 verticalSpeed -= 20f * Time.deltaTime;
                 bool running = ShiftHeld;
                 Vector3 beforeMove = player.transform.position;
                 player.Move((movement * (running ? WalkSpeed * 1.65f : WalkSpeed) + Vector3.up * verticalSpeed) * Time.deltaTime);
                 Vector3 displacement = player.transform.position - beforeMove;
+                jumpLanding = Mathf.Max(0f, jumpLanding - Time.deltaTime);
+                if (jumpInFlight)
+                {
+                    jumpElapsed += Time.deltaTime;
+                    jumpHadLift |= !player.isGrounded;
+                    if (player.isGrounded && !startedJump && (jumpHadLift || verticalSpeed <= 0f))
+                    {
+                        jumpInFlight = false;
+                        if (jumpHadLift) jumpLanding = JumpLandingDuration;
+                    }
+                }
                 UpdateWalkingAnimation(displacement, running);
                 if (footsteps) footsteps.Advance(displacement, input.sqrMagnitude > 0f, player.isGrounded, running, terrainStream);
                 if (terrainStream && terrainStream.HasSource && player.transform.position.y < terrainStream.RecoveryHeight)
                 {
                     terrainStream.RestoreSourceTile();
                     PlacePlayerAtSpawn();
+                    jumpInFlight = false;
+                    jumpLanding = 0f;
                     verticalSpeed = 0;
                 }
             }
@@ -701,6 +736,7 @@ namespace KeepDriving
 
         void LateUpdate()
         {
+            ApplyJumpPose();
             UpdateTyreAudio();
             if (carAudio)
             {
@@ -851,6 +887,12 @@ namespace KeepDriving
                 collider.enabled = false;
             walkingAnimator.runtimeAnimatorController = walkingAnimatorController;
             walkingAnimator.applyRootMotion = false;
+            if (walkingAnimator.isHuman)
+            {
+                jumpHips = walkingAnimator.GetBoneTransform(HumanBodyBones.Hips);
+                for (int i = 0; i < JumpJoints.Length; i++)
+                    jumpBones[i] = walkingAnimator.GetBoneTransform(JumpJoints[i]);
+            }
             thirdPerson = true;
         }
 
@@ -861,10 +903,54 @@ namespace KeepDriving
             float movementThreshold = .15f * Time.deltaTime;
             bool moving = displacement.sqrMagnitude > Mathf.Max(.000001f, movementThreshold * movementThreshold);
 
-            int state = moving ? (running ? RunState : WalkState) : IdleState;
+            int state = moving && !jumpInFlight ? (running ? RunState : WalkState) : IdleState;
             if (walkingState == state) return;
             walkingAnimator.CrossFadeInFixedTime(state, .12f, 0);
             walkingState = state;
+        }
+
+        void RestoreJumpPose()
+        {
+            if (!jumpPoseApplied) return;
+
+            for (int i = 0; i < jumpBones.Length; i++)
+                if (jumpBones[i]) jumpBones[i].localRotation = jumpBaseRotations[i];
+            jumpHips.localPosition = jumpBaseHipPosition;
+            jumpPoseApplied = false;
+        }
+
+        void ApplyJumpPose()
+        {
+            if (!jumpHips || driving || ModalOpen || !walkingAnimator.isActiveAndEnabled
+                || (!jumpInFlight && jumpLanding <= 0f)) return;
+
+            // Apply the pose after locomotion evaluation and restore it before the next frame.
+            for (int i = 0; i < jumpBones.Length; i++)
+                if (jumpBones[i]) jumpBaseRotations[i] = jumpBones[i].localRotation;
+            jumpBaseHipPosition = jumpHips.localPosition;
+            jumpPoseApplied = true;
+
+            float launch = jumpInFlight ? Mathf.SmoothStep(0f, 1f, jumpElapsed / .08f) : 0f;
+            float tuck = launch * Mathf.SmoothStep(.35f, 1f, Mathf.InverseLerp(-6f, 4f, verticalSpeed));
+            float impact = Mathf.Sin(Mathf.PI * jumpLanding / JumpLandingDuration);
+            Vector3 right = walkingAnimator.transform.right;
+
+            Bend(0, right, 14f * launch + 24f * impact);
+            Bend(1, right, -48f * launch - 14f * impact);
+            Bend(2, right, -30f * launch - 14f * impact);
+            Bend(3, right, -25f * launch);
+            Bend(4, right, -38f * launch);
+            Bend(5, right, -55f * tuck - 28f * impact);
+            Bend(6, right, -30f * tuck - 28f * impact);
+            Bend(7, right, 70f * tuck + 53f * impact);
+            Bend(8, right, 53f * tuck + 53f * impact);
+            jumpHips.position -= walkingAnimator.transform.up * (.16f * impact);
+        }
+
+        void Bend(int joint, Vector3 axis, float degrees)
+        {
+            Transform bone = jumpBones[joint];
+            if (bone) bone.rotation = Quaternion.AngleAxis(degrees, axis) * bone.rotation;
         }
 
         void UpdateVisibility()
@@ -875,6 +961,11 @@ namespace KeepDriving
             {
                 walkingAnimator.gameObject.SetActive(showWalkingVisual);
                 walkingState = 0;
+            }
+            if (driving)
+            {
+                jumpInFlight = false;
+                jumpLanding = 0f;
             }
             if (seatedCharacter)
             {

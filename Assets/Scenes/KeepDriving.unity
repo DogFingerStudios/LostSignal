@@ -520,6 +520,8 @@ MonoBehaviour:
   siteClearingsGeoJson: {fileID: -5361536558798434828, guid: a729897e19874dbf8a13f3ee120e09a8, type: 3}
   elevation: {fileID: 4900000, guid: 40131b6c087b97148b0737afeb9eb347, type: 3}
   elevationControlPoints: {fileID: -5361536558798434828, guid: 4e32195941e441e7942981b74696598d, type: 3}
+  terrainSmoothingRadius: 60
+  terrainSmoothingStrength: 0.9
   satelliteDish: {fileID: 1632660968447689461, guid: af30268d4ea29e347abcdf42f3b3d999, type: 3}
   cabinPrefab: {fileID: 1435397636721800, guid: b4d0d3252571eb9468266301b65df7d2, type: 3}
   roadsGeoJson: {fileID: -5361536558798434828, guid: b45a0a0d046742a8a3167342f37adf0c, type: 3}
