@@ -100,7 +100,7 @@ public class Node : MonoBehaviour
 
     // Update is called once per frame
     void Update()
-{
+    {
         float elapsedSeconds = Time.deltaTime;
         _elapsedPowerSeconds += elapsedSeconds;
 
@@ -137,6 +137,7 @@ public class Node : MonoBehaviour
                 totalCapacity += battery.RemainingCapacityWattHours;
             }
         }
+
         return totalCapacity;
     }
 
@@ -144,33 +145,47 @@ public class Node : MonoBehaviour
     {
         double solarOutputWatts = 0.0;
 
-        foreach (SolarPanel panel in _solarPanels)
-        {
-            solarOutputWatts += panel?.Tick(SunlightFactor) ?? 0.0f;
-        }
+//     foreach (SolarPanel panel in _solarPanels)
+//     {
+//         solarOutputWatts += panel?.Tick(SunlightFactor) ?? 0.0f;
+//     }
 
         double netWatts = solarOutputWatts - Mathf.Max(0.0f, _powerDrawWatts);
         double netWattHours = netWatts * elapsedSeconds / SecondsPerHour;
 
-        if (netWattHours != 0.0)
-        {
-            TransferBatteryEnergy(Math.Abs(netWattHours), netWattHours > 0.0);
-        }
-
-        HasPower = netWatts >= 0.0;
-
-        if (!HasPower)
-        {
-            foreach (Battery battery in _batteries)
-            {
-                if (battery != null && battery.AvailableChargeWattHours > 0.0)
-                {
-                    HasPower = true;
-                    break;
-                }
-            }
-        }
     }
+
+    // private void UpdatePower(double elapsedSeconds)
+    // {
+    //     double solarOutputWatts = 0.0;
+
+    //     foreach (SolarPanel panel in _solarPanels)
+    //     {
+    //         solarOutputWatts += panel?.Tick(SunlightFactor) ?? 0.0f;
+    //     }
+
+    //     double netWatts = solarOutputWatts - Mathf.Max(0.0f, _powerDrawWatts);
+    //     double netWattHours = netWatts * elapsedSeconds / SecondsPerHour;
+
+    //     if (netWattHours != 0.0)
+    //     {
+    //         TransferBatteryEnergy(Math.Abs(netWattHours), netWattHours > 0.0);
+    //     }
+
+    //     HasPower = netWatts >= 0.0;
+
+    //     if (!HasPower)
+    //     {
+    //         foreach (Battery battery in _batteries)
+    //         {
+    //             if (battery != null && battery.AvailableChargeWattHours > 0.0)
+    //             {
+    //                 HasPower = true;
+    //                 break;
+    //             }
+    //         }
+    //     }
+    // }
 
     private void TransferBatteryEnergy(double requestedWattHours, bool charging)
     {
