@@ -19,6 +19,7 @@
 { "type": "Feature", "properties": { "id": "{aa891957-3134-4a9d-a30f-d3373bbf9963}", "name": "Cabin 1", "site_type": "Cabin", "heading_deg": 120.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74365.04656766, 101131.03051664 ] } },
 { "type": "Feature", "properties": { "id": "{f53dd629-3cf5-4782-bf6d-8a30948b9950}", "name": "Truck", "site_type": "WorkTruck", "heading_deg": 22.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74351.81760664, 101213.96631291 ] } },
 { "type": "Feature", "properties": { "id": "{b9060c18-f415-42fc-a479-5d233d5c631d}", "name": "HC-4050006", "site_type": "Horizon Chain node", "heading_deg": 90.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 71459.68739121, 102143.62089342 ] } },
-{ "type": "Feature", "properties": { "id": "{83b4f1c0-5fd9-4f54-84e3-ddf12875481a}", "name": "HC-20-47887", "site_type": "Horizon Chain node", "heading_deg": 120.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74324.70092275, 101185.25402074 ] } }
+{ "type": "Feature", "properties": { "id": "{83b4f1c0-5fd9-4f54-84e3-ddf12875481a}", "name": "HC-20-47887", "site_type": "Horizon Chain node", "heading_deg": 120.0, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 74324.70092275, 101185.25402074 ] } },
+{ "type": "Feature", "properties": { "id": "{d943e8c3-32d7-42ee-8c7c-563c53217908}", "name": null, "site_type": "WorkTruck", "heading_deg": null, "notes": null }, "geometry": { "type": "Point", "coordinates": [ 76739.93987886, 106767.43513025 ] } }
 ]
 }
