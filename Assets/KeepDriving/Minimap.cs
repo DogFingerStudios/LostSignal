@@ -88,7 +88,7 @@ namespace KeepDriving
 
         public void Draw(Vector3 position, float heading)
         {
-            if (!isActiveAndEnabled) return;
+            if (!isActiveAndEnabled || Event.current.type != EventType.Repaint) return;
             if (!arrow) Initialize();
             if (Time.unscaledTime >= nextNodeScan)
             {

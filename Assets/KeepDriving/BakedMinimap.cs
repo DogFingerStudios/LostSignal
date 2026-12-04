@@ -95,8 +95,10 @@ namespace KeepDriving
             float span = YanorraMap.WorldSize / (float)side;
             int x = Mathf.Clamp(Mathf.FloorToInt(center.x / span), 0, side - 1);
             int z = Mathf.Clamp(Mathf.FloorToInt(center.y / span), 0, side - 1);
-            Request(TileId(level, x, z), Resolutions[level]);
-            return true;
+            int id = TileId(level, x, z);
+            if (_cache.ContainsKey(id)) return true;
+            Request(id, Resolutions[level]);
+            return false;
         }
 
         private static int SelectLevel(float width) => width <= 6250f ? 2 : width <= 50000f ? 1 : 0;

@@ -156,9 +156,9 @@ namespace KeepDriving
                 }
             }
 
-            public Elevation(TextAsset controlPoints, TextAsset fallback)
+            public Elevation(TextAsset controlPoints, TextAsset fallback, TextAsset bake = null)
             {
-                _surface = new ControlPointSurface(controlPoints, fallback);
+                _surface = ControlPointSurface.Load(controlPoints, fallback, bake);
                 Min = _surface.Min;
                 Max = _surface.Max;
             }

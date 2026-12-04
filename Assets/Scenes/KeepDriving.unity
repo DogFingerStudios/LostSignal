@@ -520,6 +520,7 @@ MonoBehaviour:
   siteClearingsGeoJson: {fileID: -5361536558798434828, guid: a729897e19874dbf8a13f3ee120e09a8, type: 3}
   elevation: {fileID: 4900000, guid: 40131b6c087b97148b0737afeb9eb347, type: 3}
   elevationControlPoints: {fileID: -5361536558798434828, guid: 4e32195941e441e7942981b74696598d, type: 3}
+  bakedElevationSurface: {fileID: 4900000, guid: 5be93939c18341d392ba87e32c71cd82, type: 3}
   terrainSmoothingRadius: 60
   terrainSmoothingStrength: 0.9
   satelliteDish: {fileID: 1632660968447689461, guid: af30268d4ea29e347abcdf42f3b3d999, type: 3}
@@ -543,7 +544,7 @@ MonoBehaviour:
   grasslandGrassTextures:
   - {fileID: 2800000, guid: 18023b893dedc2f41b2735582b22036c, type: 3}
   - {fileID: 2800000, guid: e3f873c56651ccd4a83ab80769dd19f3, type: 3}
-  streamingGridSize: 1
+  streamingGridSize: 3
   grassAndWoodlandGround: {fileID: 2800000, guid: ffbc4ff073065254585f69e966389160, type: 3}
   grasslandGround: {fileID: 2800000, guid: 422cdb17b16b4b7898e69aa7d427aebd, type: 3}
   grasslandGroundNormal: {fileID: 2800000, guid: 7e0fd13cf97241049db515b96b0d3361, type: 3}

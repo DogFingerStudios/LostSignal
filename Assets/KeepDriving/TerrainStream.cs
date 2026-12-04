@@ -18,6 +18,7 @@ namespace KeepDriving
         private WoodlandBiomes _siteClearings;
         [SerializeField] private TextAsset elevation;
         [SerializeField] private TextAsset elevationControlPoints;
+        [SerializeField] private TextAsset bakedElevationSurface;
         [SerializeField, Range(0f, 80f), Tooltip("Distance in meters used to round generated ridges.")]
         private float terrainSmoothingRadius = 35f;
         [SerializeField, Range(0f, 1f), Tooltip("Blend between raw and smoothed generated elevation.")]
@@ -155,7 +156,7 @@ namespace KeepDriving
                         throw new InvalidOperationException($"Assign a prefab for site {point.Name} ({point.Id}).");
                 }
                 _elevation = elevationControlPoints
-                    ? new YanorraMap.Elevation(elevationControlPoints, elevation)
+                    ? new YanorraMap.Elevation(elevationControlPoints, elevation, bakedElevationSurface)
                     : new YanorraMap.Elevation(elevation);
             }
             catch (Exception error)

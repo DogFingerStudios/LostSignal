@@ -20,6 +20,7 @@ namespace KeepDriving.Editor
                 AssetDatabase.LoadAssetAtPath<TextAsset>(Input + "elevation_control_points.geojson"),
                 AssetDatabase.LoadAssetAtPath<TextAsset>(Input + "elevation.bytes"),
                 AssetDatabase.LoadAssetAtPath<TextAsset>(Input + "biomes.geojson"),
+                AssetDatabase.LoadAssetAtPath<TextAsset>(Input + "elevation_surface.bytes"),
                 Path.GetFullPath(Output));
             AssetDatabase.ImportAsset(Output);
             Debug.Log($"Baked minimap relief: {new FileInfo(Output).Length / 1048576.0:F1} MiB.");

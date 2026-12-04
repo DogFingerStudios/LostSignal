@@ -220,22 +220,6 @@ namespace KeepDriving
             return inside;
         }
 
-        private bool Contains(Vector2 point, out float shoreDistance)
-        {
-            bool inside = false;
-            float distanceSquared = float.PositiveInfinity;
-            foreach (var (a, b) in _edges)
-            {
-                if (Crosses(a, b, point.y) && point.x < EastAt(a, b, point.y)) inside = !inside;
-                Vector2 delta = b - a;
-                Vector2 offset = point - a;
-                float along = Mathf.Clamp01(Vector2.Dot(offset, delta) / delta.sqrMagnitude);
-                distanceSquared = Mathf.Min(distanceSquared, (offset - delta * along).sqrMagnitude);
-            }
-            shoreDistance = Mathf.Sqrt(distanceSquared);
-            return inside;
-        }
-
         public Mesh BuildTile(Vector2Int key, float tileY)
         {
             if (!OverlapsTile(key)) return null;
@@ -319,7 +303,7 @@ namespace KeepDriving
             {
                 var point = new Vector2(_bounds.xMin + (x + .5f) * _bounds.width / resolution,
                     _bounds.yMin + (y + .5f) * _bounds.height / resolution);
-                pixels[y * resolution + x] = Contains(point, out _) ? MapColor : new Color(MapColor.r, MapColor.g, MapColor.b, 0f);
+                pixels[y * resolution + x] = ContainsPoint(point) ? MapColor : new Color(MapColor.r, MapColor.g, MapColor.b, 0f);
             }
             _mapTexture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, false)
             {

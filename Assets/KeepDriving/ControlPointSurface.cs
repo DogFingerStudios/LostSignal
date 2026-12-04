@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
 using System.Runtime.Serialization.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -13,6 +15,10 @@ namespace KeepDriving
         private const int WorldSize = YanorraMap.WorldSize;
         private const int BucketSize = 10000;
         private const int BucketCount = WorldSize / BucketSize;
+        private const int Subdivisions = 5;
+        private const int DenseBucketThreshold = 64;
+        private const int SubcellSize = BucketSize / Subdivisions;
+        private readonly List<Triangle>[][] _denseBuckets = new List<Triangle>[BucketCount * BucketCount][];
         private readonly List<Triangle>[] _buckets = new List<Triangle>[BucketCount * BucketCount];
 
         public float Min { get; }
@@ -93,6 +99,67 @@ namespace KeepDriving
                 Max = Math.Max(Max, point.Value);
             }
             Triangulate();
+            SubdivideDenseBuckets();
+        }
+
+        public static ControlPointSurface Load(TextAsset points, TextAsset fallback, TextAsset bake)
+        {
+            if (bake)
+            {
+                try
+                {
+                    using var reader = new BinaryReader(new MemoryStream(bake.bytes));
+                    if (reader.ReadUInt32() != 0x3145534c) // LSE1
+                        throw new FormatException("Unsupported elevation bake format.");
+                    int sampleCount = reader.ReadInt32();
+                    int triangleCount = reader.ReadInt32();
+                    if (sampleCount < 4 || triangleCount < 1 ||
+                        reader.BaseStream.Length != 76L + 20L * sampleCount + 12L * triangleCount)
+                        throw new FormatException("Invalid elevation bake size.");
+
+                    using var hash = SHA256.Create();
+                    bool pointsMatch = HashMatches(reader, hash.ComputeHash(points.bytes));
+                    bool fallbackMatches = HashMatches(reader, hash.ComputeHash(fallback ? fallback.bytes : Array.Empty<byte>()));
+                    if (pointsMatch && fallbackMatches)
+                        return new ControlPointSurface(reader, sampleCount, triangleCount);
+                    Debug.LogWarning("Elevation bake is out of date. Run Docs/BakeElevationSurface.py to refresh it.");
+                }
+                catch (Exception error) when (error is IOException || error is FormatException)
+                {
+                    Debug.LogWarning($"Could not read elevation bake. Using control points instead. {error.Message}");
+                }
+            }
+            return new ControlPointSurface(points, fallback);
+        }
+
+        private static bool HashMatches(BinaryReader reader, byte[] expected)
+        {
+            var actual = reader.ReadBytes(expected.Length);
+            return actual.AsSpan().SequenceEqual(expected);
+        }
+
+        private ControlPointSurface(BinaryReader reader, int sampleCount, int triangleCount)
+        {
+            Min = float.PositiveInfinity;
+            Max = float.NegativeInfinity;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                var sample = new Sample(reader.ReadDouble(), reader.ReadDouble(), reader.ReadSingle());
+                if (!(sample.X >= 0 && sample.X <= WorldSize && sample.Z >= 0 && sample.Z <= WorldSize)
+                    || float.IsNaN(sample.Height) || float.IsInfinity(sample.Height))
+                    throw new FormatException("Invalid elevation sample.");
+                _samples.Add(sample);
+                Min = Math.Min(Min, sample.Height);
+                Max = Math.Max(Max, sample.Height);
+            }
+            for (int i = 0; i < triangleCount; i++)
+            {
+                var triangle = new Triangle(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
+                if ((uint)triangle.A >= sampleCount || (uint)triangle.B >= sampleCount || (uint)triangle.C >= sampleCount)
+                    throw new FormatException("Invalid elevation triangle index.");
+                AddToBuckets(triangle);
+            }
+            SubdivideDenseBuckets();
         }
 
         private static bool TryNumber(string value, out double number) =>
@@ -136,15 +203,48 @@ namespace KeepDriving
             foreach (var triangle in triangles)
             {
                 if (triangle.A >= count || triangle.B >= count || triangle.C >= count) continue;
-                Sample a = _samples[triangle.A], b = _samples[triangle.B], c = _samples[triangle.C];
-                int minX = Bucket(Math.Min(a.X, Math.Min(b.X, c.X))), maxX = Bucket(Math.Max(a.X, Math.Max(b.X, c.X)));
-                int minZ = Bucket(Math.Min(a.Z, Math.Min(b.Z, c.Z))), maxZ = Bucket(Math.Max(a.Z, Math.Max(b.Z, c.Z)));
-                for (int z = minZ; z <= maxZ; z++)
-                for (int x = minX; x <= maxX; x++)
-                    (_buckets[z * BucketCount + x] ??= new List<Triangle>()).Add(triangle);
+                AddToBuckets(triangle);
             }
             _samples.RemoveRange(count, 3);
         }
+
+        private void AddToBuckets(Triangle triangle)
+        {
+            Sample a = _samples[triangle.A], b = _samples[triangle.B], c = _samples[triangle.C];
+            int minX = Bucket(Math.Min(a.X, Math.Min(b.X, c.X))), maxX = Bucket(Math.Max(a.X, Math.Max(b.X, c.X)));
+            int minZ = Bucket(Math.Min(a.Z, Math.Min(b.Z, c.Z))), maxZ = Bucket(Math.Max(a.Z, Math.Max(b.Z, c.Z)));
+            for (int z = minZ; z <= maxZ; z++)
+            for (int x = minX; x <= maxX; x++)
+                (_buckets[z * BucketCount + x] ??= new List<Triangle>()).Add(triangle);
+        }
+
+        private void SubdivideDenseBuckets()
+        {
+            for (int index = 0; index < _buckets.Length; index++)
+            {
+                var bucket = _buckets[index];
+                if (bucket == null || bucket.Count <= DenseBucketThreshold) continue;
+
+                double west = (index % BucketCount) * BucketSize;
+                double south = (index / BucketCount) * BucketSize;
+                var cells = new List<Triangle>[Subdivisions * Subdivisions];
+                foreach (var triangle in bucket)
+                {
+                    Sample a = _samples[triangle.A], b = _samples[triangle.B], c = _samples[triangle.C];
+                    int minX = Subcell(Math.Min(a.X, Math.Min(b.X, c.X)) - west);
+                    int maxX = Subcell(Math.Max(a.X, Math.Max(b.X, c.X)) - west);
+                    int minZ = Subcell(Math.Min(a.Z, Math.Min(b.Z, c.Z)) - south);
+                    int maxZ = Subcell(Math.Max(a.Z, Math.Max(b.Z, c.Z)) - south);
+                    for (int z = minZ; z <= maxZ; z++)
+                    for (int x = minX; x <= maxX; x++)
+                        (cells[z * Subdivisions + x] ??= new List<Triangle>()).Add(triangle);
+                }
+                _denseBuckets[index] = cells;
+            }
+        }
+
+        private static int Subcell(double offset) =>
+            Math.Clamp((int)(offset / SubcellSize), 0, Subdivisions - 1);
 
         private bool InCircumcircle(Triangle triangle, Sample p)
         {
@@ -165,7 +265,11 @@ namespace KeepDriving
         public float SampleHeight(double east, double north)
         {
             var point = new Sample(Math.Clamp(east, 0, WorldSize), Math.Clamp(north, 0, WorldSize), 0);
-            var candidates = _buckets[Bucket(point.Z) * BucketCount + Bucket(point.X)];
+            int x = Bucket(point.X), z = Bucket(point.Z);
+            int index = z * BucketCount + x;
+            var cells = _denseBuckets[index];
+            var candidates = cells == null ? _buckets[index] :
+                cells[Subcell(point.Z - z * BucketSize) * Subdivisions + Subcell(point.X - x * BucketSize)];
             if (candidates != null)
             {
                 foreach (var triangle in candidates)

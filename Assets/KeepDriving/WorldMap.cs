@@ -21,7 +21,6 @@ namespace KeepDriving
         internal void TrackMarker(MapMarker marker) => trackedMarkers.Add(marker);
 
         private TerrainStream _stream;
-        private const int Resolution = 512;
         private const float MinSpan = 10f;
         private static readonly Color Panel = new(.06f, .10f, .10f);
         private static readonly Color Border = new(.35f, .46f, .43f);
@@ -33,59 +32,29 @@ namespace KeepDriving
         private readonly List<(Vector2 Position, bool IsCabin)> _mapSites = new();
         private Node[] _sceneNodes;
         private static readonly Rect FullWorld = new(0, 0, YanorraMap.WorldSize, YanorraMap.WorldSize);
-        private Texture2D _terrain, _zoomTerrain, _playerArrow, _house;
-        private Rect _zoomBounds;
-        private readonly CancellationTokenSource _shutdown = new();
-        private Task<Color32[]> _preparingTerrain;
-        private bool _terrainPreparationFailed;
+        private Texture2D _playerArrow, _house;
+        private BakedMinimap _relief;
         private float _span = YanorraMap.WorldSize;
         private GUIStyle _label, _title, _centered;
 
         public bool IsOpen { get; private set; }
         public float WidthKm => _span / 1000f;
 
-        private void Awake() => _stream = GetComponent<TerrainStream>();
-
-        private void Start()
+        private void Awake()
         {
-            if (_stream.HasSource) PrepareTerrain();
+            _stream = GetComponent<TerrainStream>();
+            _relief = new BakedMinimap();
         }
 
         private void OnDisable() => Close();
 
-        private void PrepareTerrain()
-        {
-            if (_terrain || _preparingTerrain != null || _terrainPreparationFailed) return;
-            var elevation = _stream.MapElevation;
-            var woodland = _stream.MapWoodland;
-            var token = _shutdown.Token;
-            _preparingTerrain = Task.Run(() => BuildTerrainPixels(elevation, FullWorld, Resolution, woodland, token), token);
-        }
-
-        private void Update()
-        {
-            if (_preparingTerrain?.IsCompleted != true) return;
-            var completed = _preparingTerrain;
-            _preparingTerrain = null;
-            if (completed.IsFaulted)
-            {
-                _terrainPreparationFailed = true;
-                Debug.LogException(completed.Exception);
-                return;
-            }
-            if (completed.IsCanceled) return;
-
-            _terrain = CreateTerrainTexture("Yanorra world map");
-            _terrain.SetPixels32(completed.Result);
-            _terrain.Apply(false, true);
-        }
+        private void Update() => _relief.Pump();
 
         public bool TryOpen()
         {
             if (!isActiveAndEnabled || !_stream.HasSource) return false;
             _stream.CollectWorldMapSites(_mapSites);
             _sceneNodes = Object.FindObjectsByType<Node>(FindObjectsSortMode.None);
-            PrepareTerrain();
             IsOpen = true;
             return true;
         }
@@ -103,20 +72,9 @@ namespace KeepDriving
                 Mathf.Clamp(player.y - _span * .5f, 0f, maxOrigin), _span, _span);
         }
 
-        private Texture2D GetTerrain(TerrainStream stream, Rect world)
-        {
-            if (world == FullWorld) return _terrain;
-            if (!_zoomTerrain) _zoomTerrain = CreateTerrainTexture("Yanorra zoomed terrain");
-            if (_zoomBounds != world)
-            {
-                UpdateTerrain(_zoomTerrain, stream.MapElevation, world, stream.MapWoodland);
-                _zoomBounds = world;
-            }
-            return _zoomTerrain;
-        }
-
         public void Draw(Vector3 player, float heading)
         {
+            if (Event.current.type != EventType.Repaint) return;
             if (_label == null)
             {
                 _label = new GUIStyle(GUI.skin.label) { fontSize = 13 };
@@ -131,17 +89,10 @@ namespace KeepDriving
             var map = new Rect((Screen.width - size) * .5f, (Screen.height - size) * .5f + 6f, size, size);
             Fill(new Rect(map.x - 16, map.y - 42, size + 32, size + 88), Panel);
             Fill(new Rect(map.x - 1, map.y - 1, size + 2, size + 2), Border);
-            if (!_terrain)
-            {
-                Fill(map, Panel);
-                string message = _terrainPreparationFailed ? "World map unavailable" : "Preparing map…";
-                GUI.Label(map, message, _centered);
-                GUI.Label(new Rect(map.xMax - 78, map.yMax + 10, 78, 26), "M / Esc close", _label);
-                return;
-            }
+            Fill(map, Panel);
             Vector2 playerPosition = _stream.ToMapPosition(player);
             Rect world = GetView(playerPosition);
-            GUI.DrawTexture(map, GetTerrain(_stream, world));
+            _relief.Draw(map, world);
             _stream.DrawMapRoutes(map, world);
             GUI.Label(new Rect(map.x, map.y - 40, size, 35), "YANORRA", _title);
             string span = _span >= 1000f ? $"{_span / 1000f:0.##} km" : $"{_span:0.#} m";
@@ -267,20 +218,7 @@ namespace KeepDriving
         private static void Fill(Rect rect, Color color, float radius = 0f) =>
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, radius);
 
-        internal static Texture2D CreateTerrainTexture(string name, int resolution = Resolution) =>
-            new(resolution, resolution, TextureFormat.RGBA32, false)
-            {
-                name = name,
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-
-        internal static void UpdateTerrain(Texture2D texture, YanorraMap.Elevation elevation, Rect world, WoodlandBiomes woodland)
-        {
-            texture.SetPixels32(BuildTerrainPixels(elevation, world, texture.width, woodland, CancellationToken.None));
-            texture.Apply(false);
-        }
-
+#if UNITY_EDITOR
         private static Color32[] BuildTerrainPixels(YanorraMap.Elevation elevation, Rect world, int resolution,
             WoodlandBiomes woodland, CancellationToken token)
         {
@@ -326,10 +264,9 @@ namespace KeepDriving
             return pixels;
         }
 
-#if UNITY_EDITOR
-        public static void BakeMinimapArchive(TextAsset controlPoints, TextAsset fallback, TextAsset biomes, string output)
+        public static void BakeMinimapArchive(TextAsset controlPoints, TextAsset fallback, TextAsset biomes, TextAsset bake, string output)
         {
-            var elevation = controlPoints ? new YanorraMap.Elevation(controlPoints, fallback) : new YanorraMap.Elevation(fallback);
+            var elevation = controlPoints ? new YanorraMap.Elevation(controlPoints, fallback, bake) : new YanorraMap.Elevation(fallback);
             var woodland = biomes ? new WoodlandBiomes(biomes, 0) : null;
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(output));
             string draft = output + ".tmp";
@@ -396,10 +333,7 @@ namespace KeepDriving
 
         private void OnDestroy()
         {
-            _shutdown.Cancel();
-            _shutdown.Dispose();
-            if (_terrain) Object.Destroy(_terrain);
-            if (_zoomTerrain) Object.Destroy(_zoomTerrain);
+            _relief?.Dispose();
             if (_playerArrow) Object.Destroy(_playerArrow);
             if (_house) Object.Destroy(_house);
         }
