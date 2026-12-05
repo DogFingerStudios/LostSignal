@@ -128,6 +128,8 @@ namespace KeepDriving
 
         public bool HasSource => isActiveAndEnabled && _sourceData && _elevation != null;
         public bool InitialWindowReady { get; private set; }
+        public int InitialTilesLoaded { get; private set; }
+        public int InitialTilesRequired { get; private set; }
         public float SpawnHeading => _spawn.Heading;
         internal IReadOnlyList<YanorraMap.Point> WorkTruckSites => _workTruckSites;
         public float RecoveryHeight => _baseY - 20f;
@@ -393,6 +395,12 @@ namespace KeepDriving
             }
 
             UpdateTreeColliders(focus);
+
+            if (!InitialWindowReady)
+            {
+                InitialTilesRequired = (max.x - min.x + 1) * (max.y - min.y + 1);
+                InitialTilesLoaded = _tiles.Count;
+            }
 
             Vector2Int? next = null;
             int distance = int.MaxValue;
