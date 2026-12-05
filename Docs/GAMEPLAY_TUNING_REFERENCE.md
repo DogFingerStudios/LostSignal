@@ -68,6 +68,19 @@ Select the top-level **Minimap** GameObject in the KeepDriving Hierarchy to see 
 - **Position on screen.** **Right Inset** and **Bottom Inset** default to 24 px and 42 px. Increase the right inset to move the square left, or the bottom inset to move it up. The frame extends 8 px on each side, 26 px above, and 28 px below. [Layout calculation](../Assets/KeepDriving/Minimap.cs#L134)
 - **Zoom and world coverage.** **Starting Width**, **Minimum Width**, and **Maximum Width** are 300 m, 10 m, and 50,000 m. These control east–west coverage. North–south coverage follows the map aspect ratio, keeping the same scale on both axes.
 
+## World map padding
+
+The **M** world map gets its viewport from [`WorldMap.MapRect()`](../Assets/KeepDriving/WorldMap.cs#L142). It currently leaves **50 px** on each side and **60 px** at the top and bottom.
+
+```csharp
+private static Rect MapRect() =>
+    new Rect(50f, 60f, Screen.width - 100f, Screen.height - 120f);
+```
+
+The first two values are the left and top margins. Subtract the sum of both side margins from `Screen.width` and the sum of the top and bottom margins from `Screen.height`. For example, to leave 72 px on each side, change the first value to `72f` and subtract `144f` from `Screen.width`.
+
+The map frame extends beyond the viewport by 16 px on each side, 42 px above, and 46 px below to make room for the title and controls. Zoom and drag bounds use the viewport dimensions automatically. Padding changes require no rebake.
+
 ## Daylight
 
 Select **Sun** in the KeepDriving Hierarchy. In its Light component, **Intensity** is `1.3` and **Color** is warm white RGB `(1.00, 0.96, 0.89)`. The previous settings were intensity `2` and pure white. Adjust intensity to change direct daylight, or move the color toward white to reduce the warm tint. [Sun Light settings](../Assets/Scenes/KeepDriving.unity#L695)
