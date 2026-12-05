@@ -961,6 +961,7 @@ GameObject:
   - component: {fileID: 968448741}
   - component: {fileID: 968448743}
   - component: {fileID: 968448742}
+  - component: {fileID: 2100000026}
   m_Layer: 5
   m_Name: Background
   m_TagString: Untagged
@@ -968,6 +969,20 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &2100000026
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 968448740}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86710e43de46f6f4bac7c8e50813a599, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.AspectRatioFitter
+  m_AspectMode: 4
+  m_AspectRatio: 1.5
 --- !u!224 &968448741
 RectTransform:
   m_ObjectHideFlags: 0

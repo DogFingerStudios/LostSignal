@@ -37,7 +37,7 @@ public sealed class SettingsScreen : MonoBehaviour
         if (menuBackground)
         {
             screen.style.backgroundImage = new StyleBackground(menuBackground);
-            screen.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            screen.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             screen.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
             screen.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
             screen.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
