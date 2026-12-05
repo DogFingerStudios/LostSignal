@@ -36,6 +36,7 @@ public sealed class SettingsScreen : MonoBehaviour
         var frame = new VisualElement();
         frame.style.width = Length.Percent(94);
         frame.style.maxWidth = 780;
+        frame.style.height = 390;
         frame.style.maxHeight = Length.Percent(94);
         frame.style.backgroundColor = new Color(.075f, .145f, .145f);
         frame.style.paddingLeft = frame.style.paddingRight = 22;
@@ -53,7 +54,9 @@ public sealed class SettingsScreen : MonoBehaviour
 
         var body = new VisualElement();
         body.style.flexDirection = FlexDirection.Row;
+        body.style.flexGrow = 1;
         body.style.flexShrink = 1;
+        body.style.flexBasis = 0;
         body.style.minHeight = 0;
         frame.Add(body);
         var tabs = new VisualElement();
@@ -88,6 +91,7 @@ public sealed class SettingsScreen : MonoBehaviour
         footer.style.flexDirection = FlexDirection.Row;
         footer.style.justifyContent = Justify.FlexEnd;
         footer.style.marginTop = 12;
+        footer.style.flexShrink = 0;
         frame.Add(footer);
         var cancel = new Button(() => SceneManager.LoadScene("MainMenu")) { text = "Cancel" };
         footer.Add(cancel);
