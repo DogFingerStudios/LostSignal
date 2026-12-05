@@ -22,6 +22,8 @@ namespace KeepDriving
 
         private TerrainStream _stream;
         private const float MinSpan = 10f;
+        [SerializeField, Min(0.01f)] private float startingWidthKm = 50f;
+        [SerializeField] private UnityEngine.Audio.AudioMixerGroup zoomOutput;
         private static readonly Color Panel = new(.06f, .10f, .10f);
         private static readonly Color Border = new(.35f, .46f, .43f);
         private static readonly Color NodeColor = new(1f, .72f, .29f);
@@ -31,18 +33,23 @@ namespace KeepDriving
         private readonly HashSet<Vector2Int> _loadedTiles = new();
         private readonly List<(Vector2 Position, bool IsCabin)> _mapSites = new();
         private Node[] _sceneNodes;
-        private static readonly Rect FullWorld = new(0, 0, YanorraMap.WorldSize, YanorraMap.WorldSize);
         private Texture2D _playerArrow, _house;
         private BakedMinimap _relief;
-        private float _span = YanorraMap.WorldSize;
+        private float _span;
+        private Vector2 _viewCenter;
+        private Vector2 _lastPointer;
+        private bool _dragging;
+        private AudioSource _zoomSource;
+        private AudioClip _zoomTick;
         private GUIStyle _label, _title, _centered;
 
         public bool IsOpen { get; private set; }
-        public float WidthKm => _span / 1000f;
+        public float WidthKm => Mathf.Min(_span, MaxSpan(MapRect())) / 1000f;
 
         private void Awake()
         {
             _stream = GetComponent<TerrainStream>();
+            _span = Mathf.Clamp(startingWidthKm * 1000f, MinSpan, YanorraMap.WorldSize);
             _relief = new BakedMinimap();
         }
 
@@ -50,26 +57,100 @@ namespace KeepDriving
 
         private void Update() => _relief.Pump();
 
-        public bool TryOpen()
+        public bool TryOpen(Vector3 position)
         {
             if (!isActiveAndEnabled || !_stream.HasSource) return false;
+            _viewCenter = _stream.ToMapPosition(position);
             _stream.CollectWorldMapSites(_mapSites);
             _sceneNodes = Object.FindObjectsByType<Node>(FindObjectsSortMode.None);
             IsOpen = true;
             return true;
         }
 
-        public void Close() => IsOpen = false;
-
-        public void Zoom(int direction) =>
-            _span = Mathf.Clamp(direction > 0 ? _span * .5f : _span * 2f, MinSpan, YanorraMap.WorldSize);
-
-        private Rect GetView(Vector2 player)
+        public void Close()
         {
-            if (_span == YanorraMap.WorldSize) return FullWorld;
-            float maxOrigin = YanorraMap.WorldSize - _span;
-            return new Rect(Mathf.Clamp(player.x - _span * .5f, 0f, maxOrigin),
-                Mathf.Clamp(player.y - _span * .5f, 0f, maxOrigin), _span, _span);
+            IsOpen = false;
+            _dragging = false;
+        }
+
+        public void Navigate(Vector2 pointer, bool pressed, bool held, int zoom)
+        {
+            Rect map = MapRect();
+            if (map.width <= 0 || map.height <= 0) return;
+            Rect view = GetView(map);
+            if (pressed) _dragging = map.Contains(pointer);
+            if (!held) _dragging = false;
+            if (_dragging)
+            {
+                Vector2 delta = pointer - _lastPointer;
+                if (!pressed)
+                    _viewCenter = view.center - new Vector2(delta.x, -delta.y) * (view.width / map.width);
+            }
+            _lastPointer = pointer;
+            view = GetView(map);
+            _viewCenter = view.center;
+            if (zoom == 0) return;
+
+            float maxSpan = MaxSpan(map);
+            float next = Mathf.Clamp(zoom > 0 ? view.width * .5f : view.width * 2f,
+                Mathf.Min(MinSpan, maxSpan), maxSpan);
+            if (Mathf.Approximately(next, view.width)) return;
+
+            if (map.Contains(pointer))
+            {
+                // Keep the map location under the pointer stable unless we hit a world edge.
+                var fromCenter = new Vector2((pointer.x - map.center.x) / map.width,
+                    (map.center.y - pointer.y) / map.height);
+                _viewCenter += Vector2.Scale(fromCenter,
+                    new Vector2(view.width - next, view.height - next * map.height / map.width));
+            }
+            _span = next;
+            _viewCenter = GetView(map).center;
+            PlayZoomTick(zoom);
+        }
+
+        private void PlayZoomTick(int direction)
+        {
+            if (!_zoomSource)
+            {
+                _zoomSource = gameObject.AddComponent<AudioSource>();
+                _zoomSource.playOnAwake = false;
+                _zoomSource.spatialBlend = 0f;
+                _zoomSource.outputAudioMixerGroup = zoomOutput;
+            }
+            if (!_zoomTick) _zoomTick = CreateZoomTick();
+            _zoomSource.pitch = direction > 0 ? 1.12f : .88f;
+            _zoomSource.Stop();
+            _zoomSource.PlayOneShot(_zoomTick, .32f);
+        }
+
+        private static AudioClip CreateZoomTick()
+        {
+            const int sampleRate = 24000;
+            var samples = new float[1200];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float time = i / (float)sampleRate;
+                float envelope = Mathf.Min(1f, i / 48f) * Mathf.Pow(1f - i / (float)samples.Length, 3f);
+                samples[i] = Mathf.Sin(2f * Mathf.PI * 860f * time) * envelope * .45f;
+            }
+            var clip = AudioClip.Create("World map zoom tick", samples.Length, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private static Rect MapRect() =>
+            new Rect(50f, 60f, Screen.width - 100f, Screen.height - 120f);
+
+        private static float MaxSpan(Rect map) =>
+            YanorraMap.WorldSize * Mathf.Min(1f, map.width / map.height);
+
+        private Rect GetView(Rect map)
+        {
+            float width = Mathf.Min(_span, MaxSpan(map));
+            float height = Mathf.Min(YanorraMap.WorldSize, width * map.height / map.width);
+            return new Rect(Mathf.Clamp(_viewCenter.x - width * .5f, 0f, YanorraMap.WorldSize - width),
+                Mathf.Clamp(_viewCenter.y - height * .5f, 0f, YanorraMap.WorldSize - height), width, height);
         }
 
         public void Draw(Vector3 player, float heading)
@@ -84,18 +165,17 @@ namespace KeepDriving
             }
 
             Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, .87f));
-            float size = Mathf.Min(Screen.width - 72f, Screen.height - 136f);
-            if (size <= 0f) return;
-            var map = new Rect((Screen.width - size) * .5f, (Screen.height - size) * .5f + 6f, size, size);
-            Fill(new Rect(map.x - 16, map.y - 42, size + 32, size + 88), Panel);
-            Fill(new Rect(map.x - 1, map.y - 1, size + 2, size + 2), Border);
+            Rect map = MapRect();
+            if (map.width <= 0 || map.height <= 0) return;
+            Fill(new Rect(map.x - 16, map.y - 42, map.width + 32, map.height + 88), Panel);
+            Fill(new Rect(map.x - 1, map.y - 1, map.width + 2, map.height + 2), Border);
             Fill(map, Panel);
             Vector2 playerPosition = _stream.ToMapPosition(player);
-            Rect world = GetView(playerPosition);
+            Rect world = GetView(map);
             _relief.Draw(map, world);
             _stream.DrawMapRoutes(map, world);
-            GUI.Label(new Rect(map.x, map.y - 40, size, 35), "YANORRA", _title);
-            string span = _span >= 1000f ? $"{_span / 1000f:0.##} km" : $"{_span:0.#} m";
+            GUI.Label(new Rect(map.x, map.y - 40, map.width, 35), "YANORRA", _title);
+            string span = world.width >= 1000f ? $"{world.width / 1000f:0.##} km" : $"{world.width:0.#} m";
             GUI.Label(new Rect(map.xMax - 104, map.y - 36, 104, 24), span + " wide", _label);
             GUI.Label(new Rect(map.xMax - 32, map.y + 8, 24, 20), "N ↑", _centered);
 
@@ -136,17 +216,18 @@ namespace KeepDriving
             {
                 _playerArrow = Minimap.CreateIcon("World map player arrow", true);
             }
-            Minimap.DrawIcon(_playerArrow, Project(playerPosition, map, world), 18f, heading, PlayerColor);
+            if (Contains(world, playerPosition))
+                Minimap.DrawIcon(_playerArrow, Project(playerPosition, map, world), 18f, heading, PlayerColor);
 
             DrawNode(new Vector2(map.x + 6, map.yMax + 23));
             GUI.Label(new Rect(map.x + 16, map.yMax + 10, 144, 26), "Horizon Chain node", _label);
-            if (size >= 300)
+            if (map.width >= 300)
             {
                 Minimap.DrawIcon(_playerArrow, new Vector2(map.x + 160, map.yMax + 23), 12f, 0f, PlayerColor);
                 GUI.Label(new Rect(map.x + 168, map.yMax + 10, 75, 26), "You", _label);
             }
-            if (size >= 420)
-                GUI.Label(new Rect(map.xMax - 175, map.yMax + 10, 95, 26), "= / - zoom", _label);
+            if (map.width >= 520)
+                GUI.Label(new Rect(map.xMax - 245, map.yMax + 10, 165, 26), "Drag to pan · Scroll to zoom", _label);
             GUI.Label(new Rect(map.xMax - 78, map.yMax + 10, 78, 26), "M / Esc close", _label);
         }
 
@@ -334,6 +415,8 @@ namespace KeepDriving
         private void OnDestroy()
         {
             _relief?.Dispose();
+            if (_zoomSource) Object.Destroy(_zoomSource);
+            if (_zoomTick) Object.Destroy(_zoomTick);
             if (_playerArrow) Object.Destroy(_playerArrow);
             if (_house) Object.Destroy(_house);
         }

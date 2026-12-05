@@ -17,7 +17,8 @@ public class MainMenuController : MonoBehaviour
     void Update()
     {
 #if UNITY_EDITOR
-        if (Mouse.current?.rightButton.wasPressedThisFrame == true)
+        if (Mouse.current?.rightButton.wasPressedThisFrame == true
+            && FindFirstObjectByType<SceneLoader>()?.IsLoadingGameplay != true)
         {
             SceneManager.LoadScene("SplashScreen");
         }

@@ -76,7 +76,7 @@ namespace KeepDriving
         {
             if (!_cache.TryGetValue(0, out var overview)) return;
             DrawTile(overview.Texture, TileBounds(0, 0, 0), map, view);
-            int level = SelectLevel(view.width);
+            int level = SelectLevel(Mathf.Max(view.width, view.height));
             if (level == 0) return;
 
             // Keep regional imagery visible while finer tiles arrive.

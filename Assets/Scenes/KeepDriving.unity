@@ -562,6 +562,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 30d81bf4c33b1c24f9951eaf3eeb8190, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.WorldMap
+  zoomOutput: {fileID: 1566685790275583117, guid: 0acfd3505c6483340bdc2dd19bfdfa38, type: 2}
   showSpawnedTileOutline: 1
   spawnedTileOutlineMaxWidthKm: 50
   showSpawnedTileGrid: 1

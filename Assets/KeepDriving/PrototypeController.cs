@@ -353,7 +353,16 @@ namespace KeepDriving
                     worldMap.Close();
                     LockCursor();
                 }
-                else if (zoom != 0) worldMap.Zoom(zoom);
+                else
+                {
+                    var mapMouse = Mouse.current;
+                    Vector2 pointer = mapMouse?.position.ReadValue() ?? Vector2.zero;
+                    pointer.y = Screen.height - pointer.y;
+                    float scroll = mapMouse?.scroll.ReadValue().y ?? 0f;
+                    int wheelZoom = scroll > 0f ? 1 : scroll < 0f ? -1 : 0;
+                    worldMap.Navigate(pointer, mapMouse?.leftButton.wasPressedThisFrame == true,
+                        mapMouse?.leftButton.isPressed == true, wheelZoom != 0 ? wheelZoom : zoom);
+                }
                 return;
             }
             if (keys?.pKey.wasPressedThisFrame == true)
@@ -373,7 +382,7 @@ namespace KeepDriving
                 UnlockCursor();
                 return;
             }
-            if (keys?.mKey.wasPressedThisFrame == true && worldMap && worldMap.TryOpen())
+            if (keys?.mKey.wasPressedThisFrame == true && worldMap && worldMap.TryOpen(driving ? car.position : player.transform.position))
             {
                 if (horn && horn.isPlaying) horn.Stop();
                 UnlockCursor();
