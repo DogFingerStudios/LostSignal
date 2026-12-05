@@ -7,6 +7,7 @@ namespace KeepDriving
     public sealed class PrototypeController : MonoBehaviour
     {
         public TerrainStream terrainStream;
+        [SerializeField] private GameObject loadingPanel;
 
         public CharacterController player;
         private PlayerFootsteps footsteps;
@@ -308,7 +309,10 @@ namespace KeepDriving
                 settledTruck = true;
             }
             if (settledTruck) Physics.SyncTransforms();
-            if (WaitingForTerrain) return;
+            bool waitingForTerrain = WaitingForTerrain;
+            if (loadingPanel && loadingPanel.activeSelf != waitingForTerrain)
+                loadingPanel.SetActive(waitingForTerrain);
+            if (waitingForTerrain) return;
             var keys = Keyboard.current;
             if (runtimeSettings?.IsOpen == true)
             {
@@ -1190,11 +1194,7 @@ namespace KeepDriving
 
         void OnGUI()
         {
-            if (WaitingForTerrain)
-            {
-                GUI.Box(new Rect(Screen.width / 2 - 100, Screen.height / 2 - 16, 200, 32), "Loading terrain…");
-                return;
-            }
+            if (WaitingForTerrain) return;
 
             if (fieldPager?.IsOpen == true)
             {
