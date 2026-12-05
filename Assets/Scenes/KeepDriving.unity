@@ -544,7 +544,7 @@ MonoBehaviour:
   grasslandGrassTextures:
   - {fileID: 2800000, guid: 18023b893dedc2f41b2735582b22036c, type: 3}
   - {fileID: 2800000, guid: e3f873c56651ccd4a83ab80769dd19f3, type: 3}
-  streamingGridSize: 3
+  streamingGridSize: 1
   grassAndWoodlandGround: {fileID: 2800000, guid: ffbc4ff073065254585f69e966389160, type: 3}
   grasslandGround: {fileID: 2800000, guid: 422cdb17b16b4b7898e69aa7d427aebd, type: 3}
   grasslandGroundNormal: {fileID: 2800000, guid: 7e0fd13cf97241049db515b96b0d3361, type: 3}
@@ -562,12 +562,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 30d81bf4c33b1c24f9951eaf3eeb8190, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.WorldMap
-  zoomOutput: {fileID: 1566685790275583117, guid: 0acfd3505c6483340bdc2dd19bfdfa38, type: 2}
   showSpawnedTileOutline: 1
   spawnedTileOutlineMaxWidthKm: 50
   showSpawnedTileGrid: 1
   spawnedTileGridMaxWidthKm: 12.5
   trackedMarkers: []
+  startingWidthKm: 6.25
+  zoomOutput: {fileID: 1566685790275583117, guid: 0acfd3505c6483340bdc2dd19bfdfa38, type: 2}
 --- !u!114 &919439687
 MonoBehaviour:
   m_ObjectHideFlags: 0
