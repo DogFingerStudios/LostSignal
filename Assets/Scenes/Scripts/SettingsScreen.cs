@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using LostSignal;
 
 public sealed class SettingsScreen : MonoBehaviour
 {
@@ -79,23 +81,25 @@ public sealed class SettingsScreen : MonoBehaviour
         scroll.style.minWidth = 0;
         body.Add(scroll);
 
+        var draft = GameSettings.Current;
+        var defaults = new GameSettings.Values();
         var options = AddTab(tabs, scroll, "Options", true);
-        AddChoice(options, "Play Mode", 0, "Cozy Mode", "Mystery Mode", "Horror Mode");
-        AddChoice(options, "Subtitles", 0, "On", "Off");
-        AddChoice(options, "Default Camera", 0, "Third Person", "First Person");
-        AddChoice(options, "Minimap", 0, "On", "Off");
+        AddChoice(options, "Play Mode", draft.PlayMode, defaults.PlayMode, value => draft.PlayMode = value, "Cozy Mode", "Mystery Mode", "Horror Mode");
+        AddChoice(options, "Subtitles", draft.Subtitles ? "On" : "Off", "On", value => draft.Subtitles = value == "On", "On", "Off");
+        AddChoice(options, "Default Camera", draft.DefaultCamera, defaults.DefaultCamera, value => draft.DefaultCamera = value, "Third Person", "First Person");
+        AddChoice(options, "Minimap", draft.Minimap ? "On" : "Off", "On", value => draft.Minimap = value == "On", "On", "Off");
 
         var audio = AddTab(tabs, scroll, "Audio");
-        AddVolume(audio, "Master", 100);
-        AddVolume(audio, "Music", 75);
-        AddVolume(audio, "SFX", 90);
-        AddVolume(audio, "UI", 80);
+        AddVolume(audio, "Master", draft.MasterVolume, value => draft.MasterVolume = value);
+        AddVolume(audio, "Music", draft.MusicVolume, value => draft.MusicVolume = value);
+        AddVolume(audio, "SFX", draft.SfxVolume, value => draft.SfxVolume = value);
+        AddVolume(audio, "UI", draft.UiVolume, value => draft.UiVolume = value);
 
         var video = AddTab(tabs, scroll, "Video");
-        AddChoice(video, "Display Mode", 0, "Borderless", "Fullscreen", "Windowed");
-        AddChoice(video, "Resolution", 0, "Native", "1920 × 1080", "2560 × 1440", "1280 × 720");
-        AddChoice(video, "Graphics Quality", 1, "Low", "Medium", "High");
-        AddChoice(video, "Frame Rate Limit", 1, "30 FPS", "60 FPS", "120 FPS", "Unlimited");
+        AddChoice(video, "Display Mode", draft.DisplayMode, defaults.DisplayMode, value => draft.DisplayMode = value, "Borderless", "Fullscreen", "Windowed");
+        AddChoice(video, "Resolution", draft.Resolution, defaults.Resolution, value => draft.Resolution = value, "Native", "1920 × 1080", "2560 × 1440", "1280 × 720");
+        AddChoice(video, "Graphics Quality", draft.GraphicsQuality, defaults.GraphicsQuality, value => draft.GraphicsQuality = value, "Low", "Medium", "High");
+        AddChoice(video, "Frame Rate Limit", draft.FrameRateLimit, defaults.FrameRateLimit, value => draft.FrameRateLimit = value, "30 FPS", "60 FPS", "120 FPS", "Unlimited");
 
         var footer = new VisualElement();
         footer.style.flexDirection = FlexDirection.Row;
@@ -104,9 +108,21 @@ public sealed class SettingsScreen : MonoBehaviour
         footer.style.flexShrink = 0;
         frame.Add(footer);
         var cancel = new Button(() => SceneManager.LoadScene("MainMenu")) { text = "Cancel" };
+        var saveStatus = new Label();
+        saveStatus.style.flexGrow = 1;
+        saveStatus.style.whiteSpace = WhiteSpace.Normal;
+        footer.Add(saveStatus);
         footer.Add(cancel);
-        var apply = new Button { text = "Apply", tooltip = "Settings are preview only." };
-        apply.SetEnabled(false);
+        var apply = new Button(() =>
+        {
+            if (GameSettings.TrySave(draft, out string error))
+                saveStatus.text = "Settings saved.";
+            else
+            {
+                saveStatus.text = "Could not save settings.";
+                Debug.LogWarning($"Could not save settings. {error}");
+            }
+        }) { text = "Apply" };
         footer.Add(apply);
     }
 
@@ -134,18 +150,26 @@ public sealed class SettingsScreen : MonoBehaviour
         scroll.scrollOffset = Vector2.zero;
     }
 
-    private static void AddChoice(VisualElement page, string label, int selected, params string[] choices)
+    private static void AddChoice(VisualElement page, string label, string current, string fallback, Action<string> changed, params string[] choices)
     {
+        int selected = Array.IndexOf(choices, current);
+        if (selected < 0) selected = Mathf.Max(0, Array.IndexOf(choices, fallback));
         var field = new DropdownField(label, new List<string>(choices), selected);
+        changed(field.value);
+        field.RegisterValueChangedCallback(change => changed(change.newValue));
         field.style.marginBottom = 12;
         page.Add(field);
     }
 
-    private static void AddVolume(VisualElement page, string label, int initial)
+    private static void AddVolume(VisualElement page, string label, int initial, Action<int> changed)
     {
         var slider = new SliderInt($"{label}  {initial}%", 0, 100) { value = initial };
         slider.style.marginBottom = 12;
-        slider.RegisterValueChangedCallback(change => slider.label = $"{label}  {change.newValue}%");
+        slider.RegisterValueChangedCallback(change =>
+        {
+            slider.label = $"{label}  {change.newValue}%";
+            changed(change.newValue);
+        });
         page.Add(slider);
     }
 
