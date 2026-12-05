@@ -145,6 +145,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1000}
   m_Enabled: 1
   m_Script: {fileID: 11500000, guid: a5a152c84e5e47c884bd472e1c0849e8, type: 3}
+  menuBackground: {fileID: 21300000, guid: 5de40ff39f18c4032a941fc8c3841942, type: 3}
 --- !u!81 &1003
 AudioListener:
   m_GameObject: {fileID: 1000}

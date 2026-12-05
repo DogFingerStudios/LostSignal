@@ -5,6 +5,8 @@ using UnityEngine.UIElements;
 
 public sealed class SettingsScreen : MonoBehaviour
 {
+    [SerializeField] private Sprite menuBackground;
+
     private PanelSettings panelSettings;
     private VisualElement activePage;
     private Button activeTab;
@@ -29,6 +31,14 @@ public sealed class SettingsScreen : MonoBehaviour
         var screen = document.rootVisualElement;
         screen.style.flexGrow = 1;
         screen.style.backgroundColor = new Color(.055f, .10f, .105f);
+        if (menuBackground)
+        {
+            screen.style.backgroundImage = new StyleBackground(menuBackground);
+            screen.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            screen.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            screen.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            screen.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+        }
         screen.style.color = new Color(.89f, .94f, .91f);
         screen.style.alignItems = Align.Center;
         screen.style.justifyContent = Justify.Center;
@@ -38,7 +48,7 @@ public sealed class SettingsScreen : MonoBehaviour
         frame.style.maxWidth = 780;
         frame.style.height = 390;
         frame.style.maxHeight = Length.Percent(94);
-        frame.style.backgroundColor = new Color(.075f, .145f, .145f);
+        frame.style.backgroundColor = new Color(.075f, .145f, .145f, .95f);
         frame.style.paddingLeft = frame.style.paddingRight = 22;
         frame.style.paddingTop = frame.style.paddingBottom = 18;
         screen.Add(frame);
