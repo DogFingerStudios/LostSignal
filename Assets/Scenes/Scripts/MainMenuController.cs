@@ -1,4 +1,8 @@
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+#endif
 
 public class MainMenuController : MonoBehaviour
 {
@@ -9,8 +13,14 @@ public class MainMenuController : MonoBehaviour
         Cursor.visible = true;
     }
 
-    // void Update()
-    // {
-        
-    // }
+
+    void Update()
+    {
+#if UNITY_EDITOR
+        if (Mouse.current?.rightButton.wasPressedThisFrame == true)
+        {
+            SceneManager.LoadScene("SplashScreen");
+        }
+#endif
+    }
 }

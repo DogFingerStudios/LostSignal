@@ -107,7 +107,6 @@ namespace KeepDriving
         CarAudio carAudio;
         float engineLoad;
         bool boosting, onPavement;
-        float lastEscape = -10f, quitHintUntil;
         const float WalkSpeed = 5f;
         readonly Collider[] exitHits = new Collider[16];
         readonly RaycastHit[] groundHits = new RaycastHit[32];
@@ -123,6 +122,8 @@ namespace KeepDriving
         TrailRenderer[] skidMarks;
         Material skidMaterial;
         FieldReceiverUI fieldReceiver;
+        RuntimeSettingsPanel runtimeSettings;
+        float timeScaleBeforePause;
         FieldPager fieldPager;
         TerminalScreen terminalScreen;
         Terminal activeTerminal;
@@ -309,6 +310,11 @@ namespace KeepDriving
             if (settledTruck) Physics.SyncTransforms();
             if (WaitingForTerrain) return;
             var keys = Keyboard.current;
+            if (runtimeSettings?.IsOpen == true)
+            {
+                if (keys?.escapeKey.wasPressedThisFrame == true) CloseRuntimeSettings();
+                return;
+            }
             int zoom = (keys?.equalsKey.wasPressedThisFrame == true ? 1 : 0)
                 - (keys?.minusKey.wasPressedThisFrame == true ? 1 : 0);
             if (fieldPager?.IsOpen == true)
@@ -349,8 +355,6 @@ namespace KeepDriving
             {
                 fieldPager ??= new FieldPager();
                 fieldPager.Open();
-                lastEscape = -10f;
-                quitHintUntil = 0f;
                 if (horn && horn.isPlaying) horn.Stop();
                 if (footsteps) footsteps.Stop();
                 UnlockCursor();
@@ -360,8 +364,6 @@ namespace KeepDriving
             {
                 fieldReceiver ??= new FieldReceiverUI(transform);
                 fieldReceiver.Open();
-                lastEscape = -10f;
-                quitHintUntil = 0;
                 if (horn && horn.isPlaying) horn.Stop();
                 UnlockCursor();
                 return;
@@ -377,17 +379,10 @@ namespace KeepDriving
             if (keys == null) return;
             if (keys.escapeKey.wasPressedThisFrame)
             {
-                if (Time.unscaledTime - lastEscape <= .4f)
-                {
-                    Application.Quit();
-#if UNITY_EDITOR
-                    UnityEditor.EditorApplication.isPlaying = false;
-#endif
-                }
-                lastEscape = Time.unscaledTime;
-                quitHintUntil = Time.unscaledTime + 1.5f;
+                OpenPauseMenu();
+                return;
             }
-            
+
             if (keys.backquoteKey.wasPressedThisFrame && !driving) 
             { 
                 thirdPerson = !thirdPerson; UpdateVisibility(); 
@@ -483,8 +478,6 @@ namespace KeepDriving
         {
             activeTerminal = terminal;
             terminalScreen ??= new TerminalScreen(transform, CloseTerminal);
-            lastEscape = -10f;
-            quitHintUntil = 0;
             UnlockCursor();
             terminalScreen.Open(terminal.Title);
         }
@@ -1146,8 +1139,45 @@ namespace KeepDriving
             LockCursor();
         }
 
+        void OpenPauseMenu()
+        {
+            runtimeSettings ??= new RuntimeSettingsPanel(transform, CloseRuntimeSettings, ReturnToMainMenu, QuitGame);
+            timeScaleBeforePause = Time.timeScale;
+            Time.timeScale = 0f;
+            runtimeSettings.Open();
+            if (horn && horn.isPlaying) horn.Stop();
+            if (footsteps) footsteps.Stop();
+            UnlockCursor();
+        }
+
+        void CloseRuntimeSettings()
+        {
+            if (runtimeSettings?.IsOpen != true) return;
+            runtimeSettings.Close();
+            Time.timeScale = timeScaleBeforePause;
+            LockCursor();
+        }
+
+        void ReturnToMainMenu()
+        {
+            CloseRuntimeSettings();
+            UnityEngine.SceneManagement.SceneManager.LoadScene("MainMenu");
+        }
+
+        void QuitGame()
+        {
+            CloseRuntimeSettings();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
         void OnDestroy()
         {
+            if (runtimeSettings?.IsOpen == true) Time.timeScale = timeScaleBeforePause;
+            runtimeSettings?.Dispose();
             fieldReceiver?.Dispose();
             terminalScreen?.Dispose();
             if (walkingAnimator) Destroy(walkingAnimator.gameObject);
@@ -1189,8 +1219,8 @@ namespace KeepDriving
             }
 
             GUI.Box(new Rect(16, 16, 650, 80), driving
-                ? "DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Double Esc quit\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom"
-                : "WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Double Esc quit\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom");
+                ? "DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Esc pause\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom"
+                : "WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Esc pause\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom");
 
             if (driving)
             {
@@ -1230,13 +1260,10 @@ namespace KeepDriving
                 GUI.Box(new Rect(Screen.width / 2 - 90, Screen.height / 2 + 40, 180, 32), "Press E to enter car");
             }
 
-            if (Time.unscaledTime < quitHintUntil)
-            {
-                GUI.Box(new Rect(Screen.width / 2 - 150, 110, 300, 32), "Press Esc again quickly to quit");
-            }
         }
 
         bool WaitingForTerrain => terrainStream != null && terrainStream.HasSource && !terrainStream.InitialWindowReady;
-        bool ModalOpen => fieldPager?.IsOpen == true || (worldMap && worldMap.IsOpen) || fieldReceiver?.IsOpen == true || terminalScreen?.IsOpen == true;
+        bool ModalOpen => runtimeSettings?.IsOpen == true || OtherModalOpen;
+        bool OtherModalOpen => fieldPager?.IsOpen == true || (worldMap && worldMap.IsOpen) || fieldReceiver?.IsOpen == true || terminalScreen?.IsOpen == true;
     }
 }

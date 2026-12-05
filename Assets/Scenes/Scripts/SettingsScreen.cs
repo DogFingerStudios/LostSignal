@@ -31,6 +31,7 @@ public sealed class SettingsScreen : MonoBehaviour
         host.SetActive(true);
 
         var screen = document.rootVisualElement;
+        AddButtonStyles(screen);
         screen.style.flexGrow = 1;
         screen.style.backgroundColor = new Color(.055f, .10f, .105f);
         if (menuBackground)
@@ -112,6 +113,7 @@ public sealed class SettingsScreen : MonoBehaviour
         saveStatus.style.flexGrow = 1;
         saveStatus.style.whiteSpace = WhiteSpace.Normal;
         footer.Add(saveStatus);
+        StyleButton(cancel);
         footer.Add(cancel);
         var apply = new Button(() =>
         {
@@ -123,6 +125,7 @@ public sealed class SettingsScreen : MonoBehaviour
                 Debug.LogWarning($"Could not save settings. {error}");
             }
         }) { text = "Apply" };
+        StyleButton(apply);
         footer.Add(apply);
     }
 
@@ -130,6 +133,7 @@ public sealed class SettingsScreen : MonoBehaviour
     {
         var page = new VisualElement();
         Button tab = new Button { text = name };
+        StyleButton(tab);
         tab.style.height = 38;
         tab.clicked += () => Select(tab, page, scroll);
         tabs.Add(tab);
@@ -142,15 +146,23 @@ public sealed class SettingsScreen : MonoBehaviour
     private void Select(Button tab, VisualElement page, ScrollView scroll)
     {
         if (activePage != null) activePage.style.display = DisplayStyle.None;
-        if (activeTab != null) activeTab.style.backgroundColor = StyleKeyword.Null;
+        activeTab?.RemoveFromClassList("settings-button--selected");
         activePage = page;
         activeTab = tab;
         page.style.display = DisplayStyle.Flex;
-        tab.style.backgroundColor = new Color(.16f, .32f, .27f);
+        tab.AddToClassList("settings-button--selected");
         scroll.scrollOffset = Vector2.zero;
     }
 
-    private static void AddChoice(VisualElement page, string label, string current, string fallback, Action<string> changed, params string[] choices)
+    internal static void AddButtonStyles(VisualElement root)
+    {
+        var stylesheet = Resources.Load<StyleSheet>("SettingsButtons");
+        if (stylesheet) root.styleSheets.Add(stylesheet);
+    }
+
+    internal static void StyleButton(Button button) => button.AddToClassList("settings-button");
+
+    internal static void AddChoice(VisualElement page, string label, string current, string fallback, Action<string> changed, params string[] choices)
     {
         int selected = Array.IndexOf(choices, current);
         if (selected < 0) selected = Mathf.Max(0, Array.IndexOf(choices, fallback));
@@ -161,7 +173,7 @@ public sealed class SettingsScreen : MonoBehaviour
         page.Add(field);
     }
 
-    private static void AddVolume(VisualElement page, string label, int initial, Action<int> changed)
+    internal static void AddVolume(VisualElement page, string label, int initial, Action<int> changed)
     {
         var slider = new SliderInt($"{label}  {initial}%", 0, 100) { value = initial };
         slider.style.marginBottom = 12;
