@@ -491,7 +491,7 @@ namespace KeepDriving
         void OpenTerminal(Terminal terminal)
         {
             activeTerminal = terminal;
-            terminalScreen ??= new TerminalScreen(transform, CloseTerminal);
+            terminalScreen ??= new TerminalScreen(transform, terminal, CloseTerminal);
             UnlockCursor();
             terminalScreen.Open(terminal.Title);
         }

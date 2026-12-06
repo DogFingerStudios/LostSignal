@@ -30,6 +30,7 @@ public sealed class Terminal : MonoBehaviour
     private void OnDisable() => ActiveTerminals.Remove(this);
 
     private Node _node;
+    public Node Node => _node;
 
     public void Awake()
     {
@@ -71,11 +72,13 @@ internal sealed class TerminalScreen
     private readonly Label _title;
     private readonly ScrollView _transcript;
     private readonly TextField _command;
+    private readonly Terminal _activeTerminal;
 
     public bool IsOpen { get; private set; }
 
-    public TerminalScreen(Transform parent, Action onExit)
+    public TerminalScreen(Transform parent, Terminal activeTerminal, Action onExit)
     {
+        _activeTerminal = activeTerminal;
         _onExit = onExit;
         _settings = ScriptableObject.CreateInstance<PanelSettings>();
         _settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
@@ -200,11 +203,31 @@ internal sealed class TerminalScreen
             AppendLine("help  Show available commands.", Text);
             AppendLine("exit  Close the terminal.", Text);
         }
+        else if (command.Equals("status", StringComparison.OrdinalIgnoreCase)) 
+        {
+            ShowStatus();            
+        }
         else
         {
             AppendLine("Unknown command. " + Greeting, Text);
         }
         FocusCommand();
+    }
+
+    private void ShowStatus()
+    {
+        var node = _activeTerminal.Node;
+        var (capacityWh, chargeWh) =  node.GetBatteryEnergy();
+
+        string CapacityText = $"{capacityWh:0.#} Wh";
+        string PowerDrawText = $"{node.PowerDrawWatts:0.#} W";
+        string ChargeText = capacityWh > 0
+            ? $"{chargeWh:0.#} Wh ({chargeWh / capacityWh:P0})"
+            : $"{chargeWh:0.#} Wh";
+
+        AppendLine("Capacity: " + CapacityText, Text);
+        AppendLine("Power Draw: " + PowerDrawText, Text);
+        AppendLine("Charge: " + ChargeText, Text);  
     }
 
     private void AppendLine(string text, Color color)
