@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 public class Node : MonoBehaviour
@@ -104,10 +103,10 @@ public class Node : MonoBehaviour
         float elapsedSeconds = Time.deltaTime;
         _elapsedPowerSeconds += elapsedSeconds;
 
-        if (_elapsedPowerSeconds >= PowerUpdateIntervalSeconds)
+        while (_elapsedPowerSeconds >= PowerUpdateIntervalSeconds)
         {
-            UpdatePower(_elapsedPowerSeconds);
-            _elapsedPowerSeconds = 0.0;
+            UpdatePower(PowerUpdateIntervalSeconds);
+            _elapsedPowerSeconds -= PowerUpdateIntervalSeconds;
         }
 
         if (!HasPower)
@@ -123,121 +122,60 @@ public class Node : MonoBehaviour
             EmitSignal();
             _timer -= Interval; // Subtracts the interval instead of resetting to 0 to prevent timing drift
         }
-
-        Debug.Log($"Node Power Status: {HasPower} with capacity {this.GetTotalBatteryCapacity()}");
-    }
-
-    private double GetTotalBatteryCapacity()
-    {
-        double totalCapacity = 0.0;
-        foreach (Battery battery in _batteries)
-        {
-            if (battery != null)
-            {
-                totalCapacity += battery.RemainingCapacityWattHours;
-            }
-        }
-
-        return totalCapacity;
     }
 
     private void UpdatePower(double elapsedSeconds)
     {
-        double solarOutputWatts = 0.0;
+        DrainBatteries(PowerDrawWatts * elapsedSeconds / SecondsPerHour);
 
-//     foreach (SolarPanel panel in _solarPanels)
-//     {
-//         solarOutputWatts += panel?.Tick(SunlightFactor) ?? 0.0f;
-//     }
-
-        double netWatts = solarOutputWatts - Mathf.Max(0.0f, _powerDrawWatts);
-        double netWattHours = netWatts * elapsedSeconds / SecondsPerHour;
-
-    }
-
-    // private void UpdatePower(double elapsedSeconds)
-    // {
-    //     double solarOutputWatts = 0.0;
-
-    //     foreach (SolarPanel panel in _solarPanels)
-    //     {
-    //         solarOutputWatts += panel?.Tick(SunlightFactor) ?? 0.0f;
-    //     }
-
-    //     double netWatts = solarOutputWatts - Mathf.Max(0.0f, _powerDrawWatts);
-    //     double netWattHours = netWatts * elapsedSeconds / SecondsPerHour;
-
-    //     if (netWattHours != 0.0)
-    //     {
-    //         TransferBatteryEnergy(Math.Abs(netWattHours), netWattHours > 0.0);
-    //     }
-
-    //     HasPower = netWatts >= 0.0;
-
-    //     if (!HasPower)
-    //     {
-    //         foreach (Battery battery in _batteries)
-    //         {
-    //             if (battery != null && battery.AvailableChargeWattHours > 0.0)
-    //             {
-    //                 HasPower = true;
-    //                 break;
-    //             }
-    //         }
-    //     }
-    // }
-
-    private void TransferBatteryEnergy(double requestedWattHours, bool charging)
-    {
-        int eligibleBatteryCount = 0;
-
+        HasPower = PowerDrawWatts == 0f;
         foreach (Battery battery in _batteries)
         {
-            if (battery == null)
+            if (battery != null && battery.AvailableChargeWattHours > 0.0)
             {
-                continue;
-            }
-
-            double availableWattHours = charging
-                ? battery.RemainingCapacityWattHours
-                : battery.AvailableChargeWattHours;
-
-            if (availableWattHours > 0.0)
-            {
-                eligibleBatteryCount++;
+                HasPower = true;
+                break;
             }
         }
+    }
 
-        if (eligibleBatteryCount == 0)
+    private void DrainBatteries(double requestedWattHours)
+    {
+        if (requestedWattHours <= 0.0)
         {
             return;
         }
 
-        double shareWattHours = requestedWattHours / eligibleBatteryCount;
-        double remainingWattHours = requestedWattHours;
-
+        int availableBatteries = 0;
         foreach (Battery battery in _batteries)
         {
-            double transferredWattHours = RequestBatteryEnergy(
-                battery, Math.Min(shareWattHours, remainingWattHours), charging);
-            remainingWattHours -= transferredWattHours;
+            if (battery != null && battery.AvailableChargeWattHours > 0.0)
+            {
+                availableBatteries++;
+            }
         }
 
-        // Redistribute any share that a full or empty battery couldn't handle.
-        for (int i = 0; i < _batteries.Length && remainingWattHours > 0.0; i++)
+        if (availableBatteries == 0)
         {
-            remainingWattHours -= RequestBatteryEnergy(_batteries[i], remainingWattHours, charging);
+            return;
         }
-    }
 
-    private static double RequestBatteryEnergy(Battery battery, double requestedWattHours, bool charging)
-    {
-        if (battery == null)
+        double share = requestedWattHours / availableBatteries;
+        double remaining = requestedWattHours;
+        foreach (Battery battery in _batteries)
         {
-            return 0.0;
+            remaining -= battery?.Discharge(System.Math.Min(share, remaining)) ?? 0.0;
         }
 
-        return charging ? battery.Charge(requestedWattHours) : battery.Discharge(requestedWattHours);
+        // Let the remaining batteries cover any shortfall from a depleted battery.
+        foreach (Battery battery in _batteries)
+        {
+            if (remaining <= 0.0)
+            {
+                break;
+            }
+            remaining -= battery?.Discharge(remaining) ?? 0.0;
+        }
     }
 
     public (double CapacityWattHours, double ChargeWattHours) GetBatteryEnergy()
