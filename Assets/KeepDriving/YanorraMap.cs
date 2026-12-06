@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 using UnityEngine;
 
 namespace KeepDriving
@@ -50,8 +55,9 @@ namespace KeepDriving
             public readonly string Name;
             public readonly float Heading;
             public readonly bool IsCabin;
+            public readonly double? StartingChargePercent;
 
-            public Point(Feature feature)
+            public Point(Feature feature, double? startingChargePercent = null)
             {
                 if (!HasMapPoint(feature))
                     throw new FormatException("Expected a Point in Yanorra grid meters within the world boundary.");
@@ -63,9 +69,94 @@ namespace KeepDriving
                 Name = feature.properties?.name;
                 Heading = feature.properties?.heading_deg ?? 0f;
                 IsCabin = feature.properties?.site_type == "Cabin";
+                StartingChargePercent = startingChargePercent;
             }
 
             public Vector2Int Tile => new Vector2Int(TileIndex(East), TileIndex(North));
+        }
+
+        private static Dictionary<string, double> ReadSiteStartingCharges(string json)
+        {
+            var result = new Dictionary<string, double>(StringComparer.Ordinal);
+            var collection = ReadJsonObject(json);
+            var features = collection.Element("features");
+            if (features == null)
+            {
+                return result;
+            }
+
+            foreach (var feature in features.Elements("item"))
+            {
+                var site = feature.Element("properties");
+                string id = (string)site?.Element("id");
+                if (string.IsNullOrWhiteSpace(id) || (string)site?.Element("site_type") != "Horizon Chain node")
+                {
+                    continue;
+                }
+
+                double? charge = ReadStartingCharge(site);
+                if (charge.HasValue)
+                {
+                    result[id] = charge.Value;
+                }
+            }
+
+            return result;
+        }
+
+        private static XElement ReadJsonObject(string json)
+        {
+            using var reader = JsonReaderWriterFactory.CreateJsonReader(
+                Encoding.UTF8.GetBytes(json), XmlDictionaryReaderQuotas.Max);
+            return XElement.Load(reader);
+        }
+
+        private static double? ReadStartingCharge(XElement site)
+        {
+            var settings = site.Element("settings_json");
+            string type = (string)settings?.Attribute("type");
+            if (settings == null || type == "null")
+            {
+                return null;
+            }
+
+            try
+            {
+                if (type == "string")
+                {
+                    if (string.IsNullOrWhiteSpace(settings.Value))
+                    {
+                        return null;
+                    }
+
+                    settings = ReadJsonObject(settings.Value);
+                }
+
+                if ((string)settings.Attribute("type") != "object")
+                {
+                    throw new FormatException("Expected a JSON object.");
+                }
+
+                var charge = settings.Element("startingChargePercent");
+                if (charge == null)
+                {
+                    return null;
+                }
+
+                if ((string)charge.Attribute("type") != "number"
+                    || !double.TryParse(charge.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double percent)
+                    || !(percent >= 0d && percent <= 100d))
+                {
+                    throw new FormatException("startingChargePercent must be a number from 0 to 100.");
+                }
+
+                return percent;
+            }
+            catch (Exception error) when (error is XmlException || error is FormatException)
+            {
+                Debug.LogWarning($"Invalid settings_json for site '{(string)site.Element("name")}' ({(string)site.Element("id")}). Using default starting charge. {error.Message}");
+                return null;
+            }
         }
 
         public static int TileIndex(double value) => value == WorldSize ? TileCount - 1 : (int)Math.Floor(value / TileSize);
@@ -117,11 +208,24 @@ namespace KeepDriving
         {
             var result = new Dictionary<Vector2Int, List<Point>>();
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var assets = ReadFeatures(asset);
-            foreach (var feature in assets)
+            var features = ReadFeatures(asset);
+            var startingCharges = ReadSiteStartingCharges(asset.text);
+            foreach (var feature in features)
             {
-                if (feature?.properties?.site_type is not ("Horizon Chain node" or "Cabin")) continue;
-                var point = new Point(feature);
+                if (feature?.properties?.site_type is not ("Horizon Chain node" or "Cabin"))
+                {
+                    continue;
+                }
+
+                double? startingCharge = null;
+                if (feature.properties.site_type == "Horizon Chain node"
+                    && feature.properties.id != null
+                    && startingCharges.TryGetValue(feature.properties.id, out double charge))
+                {
+                    startingCharge = charge;
+                }
+
+                var point = new Point(feature, startingCharge);
                 if (string.IsNullOrWhiteSpace(point.Id) || string.IsNullOrWhiteSpace(point.Name) || !ids.Add(point.Id))
                     throw new FormatException("Each Horizon Chain node and cabin needs a unique id and a name.");
                 if (!result.TryGetValue(point.Tile, out var points))

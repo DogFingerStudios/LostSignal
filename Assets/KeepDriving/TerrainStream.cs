@@ -720,6 +720,7 @@ namespace KeepDriving
                 {
                     Node dish = Instantiate(satelliteDish, position, rotation, _sitesRoot.transform);
                     dish.NodeName = point.Name;
+                    dish.StartingChargePercent = point.StartingChargePercent;
                     instance = dish.gameObject;
                 }
                 instance.name = point.Name;

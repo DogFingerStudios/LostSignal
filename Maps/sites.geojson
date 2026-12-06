@@ -4,7 +4,7 @@
 "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:EPSG::32631" } },
 "xy_coordinate_resolution": 1e-08,
 "features": [
-{ "type": "Feature", "properties": { "id": "{23305f01-6894-41aa-9693-378fe98c55c8}", "name": "HC-VE-GQK-09", "site_type": "Horizon Chain node", "heading_deg": null, "notes": null, "settings_json": { "startingChargePercent": 40 } }, "geometry": { "type": "Point", "coordinates": [ 75196.65717304, 105701.30498346 ] } },
+{ "type": "Feature", "properties": { "id": "{23305f01-6894-41aa-9693-378fe98c55c8}", "name": "HC-VE-GQK-09", "site_type": "Horizon Chain node", "heading_deg": null, "notes": null, "settings_json": { "startingChargePercent": 35 } }, "geometry": { "type": "Point", "coordinates": [ 75196.65717304, 105701.30498346 ] } },
 { "type": "Feature", "properties": { "id": "{9f08d23e-e679-4e37-aa29-d17b849607c3}", "name": null, "site_type": "WorkTruck", "heading_deg": 190.0, "notes": null, "settings_json": null }, "geometry": { "type": "Point", "coordinates": [ 76809.12418012, 106681.3966615 ] } }
 ]
 }

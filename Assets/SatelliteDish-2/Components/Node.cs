@@ -35,6 +35,7 @@ public class Node : MonoBehaviour
     
     private Battery[] _batteries;
     public Battery[] Batteries => _batteries;
+    internal double? StartingChargePercent { get; set; }
     
     private RFCable[] _cables;
     public RFCable[] Cables => _cables;
@@ -73,7 +74,12 @@ public class Node : MonoBehaviour
 
         for (int i = 0; i < _batteries.Length; i++)
         {
-            _batteries[i] = new Battery();
+            var battery = new Battery();
+            if (StartingChargePercent is double percent)
+            {
+                battery.CurrentChargeWattHours = battery.CapacityWattHours * (percent / 100.0);
+            }
+            _batteries[i] = battery;
         }
 
         _solarPanels = new SolarPanel[Mathf.Max(0, _solarPanelCount)];
