@@ -4,6 +4,7 @@
 "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:EPSG::32631" } },
 "xy_coordinate_resolution": 1e-08,
 "features": [
-
+{ "type": "Feature", "properties": { "id": "{cd146e26-4041-45d5-b135-c2384e84a53e}", "name": null, "biome_type": "woodland", "vegetation_density": 0.9, "notes": null }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 73977.3730733, 101540.00207951 ], [ 74560.87219049, 101543.16753584 ], [ 74527.10732295, 100938.56537643 ], [ 73968.93185641, 100957.55811443 ], [ 73977.3730733, 101540.00207951 ] ] ] } },
+{ "type": "Feature", "properties": { "id": "{6f6d9e28-10d7-47de-94eb-8dd222d73f82}", "name": null, "biome_type": "grassland", "vegetation_density": 0.99, "notes": null }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 73977.3730733, 101540.00207951 ], [ 74560.87219049, 101543.16753584 ], [ 74527.10732295, 100938.56537643 ], [ 73968.93185641, 100957.55811443 ], [ 73977.3730733, 101540.00207951 ] ] ] } }
 ]
 }
