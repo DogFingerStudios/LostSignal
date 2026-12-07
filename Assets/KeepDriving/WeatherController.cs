@@ -22,6 +22,8 @@ namespace KeepDriving
         [SerializeField] private WeatherPreset preset = WeatherPreset.Rain;
         [SerializeField, Range(0f, 1f), Tooltip("Controls rainfall during the Rain preset. 1 is a torrential downpour.")]
         private float rainIntensity = .9f;
+        [SerializeField, Min(1f)] private float puddleFillSeconds = 60f;
+        [SerializeField, Min(1f)] private float puddleDrainSeconds = 100f;
         [SerializeField, Min(0f)] private float transitionSeconds = 40f;
         [SerializeField, Range(0f, 360f)] private float windHeading = 65f;
         [SerializeField, Min(0f)] private float gustStrength = 3f;
@@ -39,6 +41,7 @@ namespace KeepDriving
         private static readonly int CloudOffset = Shader.PropertyToID("_CloudOffset");
         private static readonly int HorizonColor = Shader.PropertyToID("_HorizonColor");
         private static readonly int RoadWetness = Shader.PropertyToID("_LostSignalRoadWetness");
+        private static readonly int RoadPuddles = Shader.PropertyToID("_LostSignalRoadPuddles");
         private static readonly int SplashMode = Shader.PropertyToID("_SplashMode");
         private static readonly int TreeWind = Shader.PropertyToID("_CTI_SRP_Wind");
         private static readonly int TreeTurbulence = Shader.PropertyToID("_CTI_SRP_Turbulence");
@@ -48,13 +51,13 @@ namespace KeepDriving
         private Color originalFog;
         private float originalSunIntensity;
         private Vector4 originalTreeWind;
-        private float originalTreeTurbulence, originalRoadWetness;
+        private float originalTreeTurbulence, originalRoadWetness, originalRoadPuddles;
         private ParticleSystem rain, splashes;
         private AudioSource rainAudio, windAudio;
         private AudioLowPassFilter rainFilter;
         private float cloudCover, precipitationBlend, windSpeed, nextShelterCheck, nextGrassUpdate;
         private float ActiveRainIntensity => precipitationBlend * Mathf.Clamp01(rainIntensity);
-        private float wetness, splashTimer;
+        private float wetness, puddleLevel, splashTimer;
         private Vector2 cloudOffset;
         private Vector3 lastCameraPosition;
         private bool started, sheltered;
@@ -125,8 +128,24 @@ namespace KeepDriving
             Shader.SetGlobalFloat(TreeTurbulence, gust * .15f);
             wetness = Mathf.MoveTowards(wetness, ActiveRainIntensity, dt * .10f);
             Shader.SetGlobalFloat(RoadWetness, wetness);
+            UpdateRoadPuddles(dt);
             // Steady wind tips falling drops slightly. Gusts carry them further sideways.
             UpdateRain(direction * (windSpeed * .19f + gustPulse * (gustStrength + gust) * .6f), dt);
+        }
+
+        private void UpdateRoadPuddles(float dt)
+        {
+            float rainfall = ActiveRainIntensity;
+            if (rainfall > .001f)
+            {
+                puddleLevel = Mathf.Clamp01(puddleLevel + rainfall * dt / Mathf.Max(1f, puddleFillSeconds));
+            }
+            else
+            {
+                puddleLevel = Mathf.MoveTowards(puddleLevel, 0f, dt / Mathf.Max(1f, puddleDrainSeconds));
+            }
+
+            Shader.SetGlobalFloat(RoadPuddles, puddleLevel);
         }
 
         private void StartWeather()
@@ -137,6 +156,8 @@ namespace KeepDriving
             originalTreeWind = Shader.GetGlobalVector(TreeWind);
             originalTreeTurbulence = Shader.GetGlobalFloat(TreeTurbulence);
             originalRoadWetness = Shader.GetGlobalFloat(RoadWetness);
+            originalRoadPuddles = Shader.GetGlobalFloat(RoadPuddles);
+            puddleLevel = 0f;
             splashTimer = 0f;
             nextShelterCheck = 0f;
             nextGrassUpdate = 0f;
@@ -284,14 +305,85 @@ namespace KeepDriving
                 }
 
                 float lift = terrainStream ? terrainStream.LandRouteHeightOffset(hit.point) : 0f;
+                bool inPuddle = IsPuddleHit(hit, lift);
                 var drop = new ParticleSystem.EmitParams
                 {
                     position = hit.point + Vector3.up * (lift + .025f),
                     startSize = Mathf.Lerp(.13f, .29f, (float)splashRandom.NextDouble()),
                     startColor = new Color(.72f, .79f, .83f, lift > 0f ? .48f : .27f)
                 };
+                if (inPuddle)
+                {
+                    drop.startSize *= 1.6f;
+                    drop.startLifetime = .38f;
+                    drop.startColor = new Color(.76f, .85f, .93f, .68f);
+                }
+
                 splashes.Emit(drop, 1);
             }
+        }
+
+        internal bool TrySplashFootstep(Vector3 foot, bool running)
+        {
+            if (!splashes || !terrainStream || puddleLevel <= .08f ||
+                !Physics.Raycast(foot + Vector3.up * .25f, Vector3.down, out RaycastHit hit, .65f,
+                    shelterLayers, QueryTriggerInteraction.Ignore) || hit.collider is not TerrainCollider)
+            {
+                return false;
+            }
+
+            float lift = terrainStream.LandRouteHeightOffset(hit.point);
+            if (!IsPuddleHit(hit, lift))
+            {
+                return false;
+            }
+
+            var splash = new ParticleSystem.EmitParams
+            {
+                position = hit.point + Vector3.up * (lift + .035f),
+                startSize = running ? 1.05f : .75f,
+                startLifetime = running ? .48f : .38f,
+                startColor = new Color(.80f, .88f, .93f, .88f)
+            };
+            splashes.Emit(splash, 1);
+            return true;
+        }
+
+        private bool IsPuddleHit(RaycastHit hit, float lift)
+        {
+            return lift > 0f && hit.normal.y > .94f &&
+                IsInRoadPuddle(terrainStream.ToMapPosition(hit.point), puddleLevel);
+        }
+
+        // Match RoadPuddleMask in RouteEdgeLit.shader so nearby splashes can become water ripples.
+        private static bool IsInRoadPuddle(Vector2 mapPosition, float level)
+        {
+            if (level <= .08f)
+            {
+                return false;
+            }
+
+            Vector2 cell = mapPosition / 6f;
+            int east = Mathf.FloorToInt(cell.x);
+            int north = Mathf.FloorToInt(cell.y);
+            uint hash;
+            unchecked
+            {
+                hash = (uint)east * 1664525u ^ (uint)north * 1013904223u;
+                hash ^= hash >> 16;
+                hash *= 0x7feb352du;
+                hash ^= hash >> 15;
+            }
+
+            float threshold = Mathf.Lerp(.08f, .57f, ((hash >> 16) & 255u) / 255f);
+            float fill = Mathf.Clamp01((level - threshold) / (1f - threshold));
+            var center = new Vector2(.35f + .30f * ((hash & 255u) / 255f),
+                .35f + .30f * (((hash >> 8) & 255u) / 255f));
+            Vector2 offset = (cell - new Vector2(east, north) - center) * 6f;
+            offset.x += ((hash & 0x01000000u) == 0u ? -.25f : .25f) * offset.y;
+            offset.x /= 1.65f;
+            offset.y /= 1.15f;
+            return offset.sqrMagnitude < fill;
         }
 
         private void UpdateRain(Vector3 wind, float dt)
@@ -415,6 +507,7 @@ namespace KeepDriving
             Shader.SetGlobalVector(TreeWind, originalTreeWind);
             Shader.SetGlobalFloat(TreeTurbulence, originalTreeTurbulence);
             Shader.SetGlobalFloat(RoadWetness, originalRoadWetness);
+            Shader.SetGlobalFloat(RoadPuddles, originalRoadPuddles);
             if (splashes)
             {
                 splashes.gameObject.SetActive(false);

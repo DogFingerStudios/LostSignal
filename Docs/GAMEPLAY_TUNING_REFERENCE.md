@@ -83,6 +83,24 @@ The first two values are the left and top margins. Subtract the sum of both side
 
 The map frame extends beyond the viewport by 16 px on each side, 42 px above, and 46 px below to make room for the title and controls. Zoom and drag bounds use the viewport dimensions automatically. Padding changes require no rebake.
 
+## Rain intensity and density
+
+In the KeepDriving scene, select **WeatherController** in the Hierarchy. **Rain Intensity** can be adjusted during Play mode. It defaults to **0.9** in the **Rain** preset. At **0** rainfall stops, and **1** gives the heaviest downpour. The slider also affects rain audio, ground splashes, and road wetness. [Inspector setting](../Assets/KeepDriving/WeatherController.cs#L22)
+
+To increase the number of falling drops at every slider value, edit the emission rate in `UpdateRain()`. For example, multiply the current rate by `1.15f` for about 15% more drops per second. [Rain emission](../Assets/KeepDriving/WeatherController.cs#L327)
+
+```csharp
+emission.rateOverTime = underCover ? 0f : 1.15f * intensity * Mathf.Lerp(550f, 5200f, intensity);
+```
+
+`main.maxParticles` in `CreateRain()` caps how many drops can be alive at once. If that cap limits the extra rain near **1**, raise it from `5200` to `6000` to leave room for the example increase. More live particles can cost more to render. No QGIS rebake is needed. [Live particle cap](../Assets/KeepDriving/WeatherController.cs#L195)
+
+## Road puddles
+
+On **WeatherController**, **Puddle Fill Seconds** defaults to **60**. This is the time to reach maximum coverage at full rain intensity. At the default rain intensity of **0.9**, it takes about **67 seconds** from dry roads. Small puddles appear first and spread as more rain falls. **Puddle Drain Seconds** defaults to **100** and sets the time for fully grown puddles to drain once rainfall stops.
+
+Puddles form in fixed patches on flatter parts of roads, tracks, and paths. They keep their positions as terrain tiles stream in and out, and nearby raindrops make larger ripples where they land in puddles. The effect runs in the route shader and requires no QGIS rebake. [WeatherController](../Assets/KeepDriving/WeatherController.cs) and [route shader](../Assets/KeepDriving/RouteEdgeLit.shader)
+
 ## Daylight
 
 Select **Sun** in the KeepDriving Hierarchy. In its Light component, **Intensity** is `1.3` and **Color** is warm white RGB `(1.00, 0.96, 0.89)`. The previous settings were intensity `2` and pure white. Adjust intensity to change direct daylight, or move the color toward white to reduce the warm tint. [Sun Light settings](../Assets/Scenes/KeepDriving.unity#L695)

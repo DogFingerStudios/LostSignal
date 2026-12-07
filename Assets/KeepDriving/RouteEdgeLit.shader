@@ -42,6 +42,7 @@ Shader "Keep Driving/Route Edge Lit"
 
             float _EdgeFeather;
             float _LostSignalRoadWetness;
+            float _LostSignalRoadPuddles;
 
             Varyings RouteVertex(Attributes input, out float4 route : TEXCOORD11)
             {
@@ -49,7 +50,7 @@ Shader "Keep Driving/Route Edge Lit"
                 return LitPassVertex(input);
             }
 
-            float HashCell(float2 cell)
+            uint HashMapCell(float2 cell)
             {
                 // Mix the integer map cell so noise stays stable at large eastings and northings.
                 uint2 index = asuint(int2(cell));
@@ -57,7 +58,12 @@ Shader "Keep Driving/Route Edge Lit"
                 hash ^= hash >> 16;
                 hash *= 0x7feb352du;
                 hash ^= hash >> 15;
-                return float(hash & 0xffffu) / 65535.0;
+                return hash;
+            }
+
+            float HashCell(float2 cell)
+            {
+                return float(HashMapCell(cell) & 0xffffu) / 65535.0;
             }
 
             float RouteNoise(float2 samplePosition)
@@ -67,6 +73,21 @@ Shader "Keep Driving/Route Edge Lit"
                 t = t * t * (3.0 - 2.0 * t);
                 return lerp(lerp(HashCell(cell), HashCell(cell + float2(1, 0)), t.x),
                             lerp(HashCell(cell + float2(0, 1)), HashCell(cell + 1.0), t.x), t.y);
+            }
+
+            // Keep the map-space footprint in sync with WeatherController.IsInRoadPuddle.
+            float RoadPuddleMask(float2 mapPosition)
+            {
+                float2 grid = mapPosition / 6.0;
+                uint hash = HashMapCell(floor(grid));
+                float threshold = lerp(.08, .57, float((hash >> 16) & 255u) / 255.0);
+                float fill = saturate((_LostSignalRoadPuddles - threshold) / (1.0 - threshold));
+                float2 center = .35 + .30 * float2(hash & 255u, (hash >> 8) & 255u) / 255.0;
+                float2 offset = (frac(grid) - center) * 6.0;
+                offset.x += ((hash & 0x01000000u) == 0u ? -.25 : .25) * offset.y;
+                offset /= float2(1.65, 1.15);
+                float radius = sqrt(fill);
+                return smoothstep(0.0, .09, radius - length(offset));
             }
 
             half4 RouteFragment(Varyings input, float4 route : TEXCOORD11) : SV_Target
@@ -102,8 +123,23 @@ Shader "Keep Driving/Route Edge Lit"
 
                 InputData inputData;
                 InitializeInputData(input, surfaceData.normalTS, inputData);
+                half puddle = 0.0;
+                if (_LostSignalRoadPuddles > .08)
+                {
+                    puddle = RoadPuddleMask(route.zw) * smoothstep(.88, .97, normalize(input.normalWS).y)
+                        * smoothstep(.08, .5, distanceToEdge);
+                    surfaceData.albedo *= lerp(1.0, .54, puddle);
+                    surfaceData.smoothness = lerp(surfaceData.smoothness, .94, puddle);
+                    float2 ripple = sin(route.zw * float2(5.0, 4.0) + _Time.y * float2(4.0, -3.0));
+                    half3 waterNormal = normalize(half3(ripple.x * .025, 1.0, ripple.y * .025));
+                    inputData.normalWS = normalize(lerp(inputData.normalWS, waterNormal, puddle));
+                }
+
                 InitializeBakedGIData(input, inputData);
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                half angle = 1.0 - saturate(dot(inputData.normalWS, inputData.viewDirectionWS));
+                half horizonReflection = angle * angle * .38 * puddle;
+                color.rgb = lerp(color.rgb, unity_FogColor.rgb, horizonReflection);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 color.a = opacity * _BaseColor.a;
                 return color;
