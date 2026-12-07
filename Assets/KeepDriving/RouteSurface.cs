@@ -9,6 +9,11 @@ using UnityEngine.Rendering;
 
 namespace KeepDriving
 {
+    /// <summary>
+    /// Reads roads, trails, and waterways from GeoJSON and indexes their geometry by terrain tile.
+    /// Builds meshes that follow the terrain, draws routes on maps, and provides footprint
+    /// queries for vegetation clearance and channel depth for terrain carving.
+    /// </summary>
     internal sealed class RouteSurface
     {
         private const int TileSize = YanorraMap.TileSize;
@@ -36,6 +41,7 @@ namespace KeepDriving
             public readonly Vector2 LeftStart, LeftEnd, RightEnd, RightStart;
 
             public readonly float LeftDistance, RightDistance, HalfWidth;
+            public readonly Vector2 Min, Max;
 
             public Ribbon(Vector2 start, Vector2 end, Vector2 startSide, Vector2 endSide,
                 float leftDistance, float rightDistance, float halfWidth)
@@ -44,6 +50,8 @@ namespace KeepDriving
                 LeftEnd = end + endSide;
                 RightEnd = end - endSide;
                 RightStart = start - startSide;
+                Min = Vector2.Min(Vector2.Min(LeftStart, LeftEnd), Vector2.Min(RightStart, RightEnd));
+                Max = Vector2.Max(Vector2.Max(LeftStart, LeftEnd), Vector2.Max(RightStart, RightEnd));
                 LeftDistance = leftDistance;
                 RightDistance = rightDistance;
                 HalfWidth = halfWidth;
@@ -151,10 +159,8 @@ namespace KeepDriving
 
         private void Index(Ribbon ribbon)
         {
-            Vector2 min = Vector2.Min(Vector2.Min(ribbon.LeftStart, ribbon.LeftEnd), Vector2.Min(ribbon.RightStart, ribbon.RightEnd));
-            Vector2 max = Vector2.Max(Vector2.Max(ribbon.LeftStart, ribbon.LeftEnd), Vector2.Max(ribbon.RightStart, ribbon.RightEnd));
-            min -= Vector2.one * _treeBuffer;
-            max += Vector2.one * _treeBuffer;
+            Vector2 min = ribbon.Min - Vector2.one * _treeBuffer;
+            Vector2 max = ribbon.Max + Vector2.one * _treeBuffer;
             if (max.x <= 0 || max.y <= 0 || min.x >= YanorraMap.WorldSize || min.y >= YanorraMap.WorldSize) return;
             for (int z = TileAt(min.y); z <= TileAt(max.y); z++)
             for (int x = TileAt(min.x); x <= TileAt(max.x); x++)
@@ -168,10 +174,22 @@ namespace KeepDriving
 
         public bool ContainsRoute(Vector2Int key, Vector2 point, bool includeBuffer = false)
         {
-            if (!_tiles.TryGetValue(key, out var ribbons)) return false;
+            if (!_tiles.TryGetValue(key, out var ribbons))
+            {
+                return false;
+            }
+
             float bufferSquared = _treeBuffer * _treeBuffer;
+            // Leave room for float rounding at map coordinates. The geometry tests still decide the result.
+            float boundsPadding = (includeBuffer ? _treeBuffer : 0f) + 0.125f;
             foreach (var ribbon in ribbons)
             {
+                if (point.x < ribbon.Min.x - boundsPadding || point.x > ribbon.Max.x + boundsPadding ||
+                    point.y < ribbon.Min.y - boundsPadding || point.y > ribbon.Max.y + boundsPadding)
+                {
+                    continue;
+                }
+
                 var a = ribbon.LeftStart;
                 var b = ribbon.LeftEnd;
                 var c = ribbon.RightEnd;

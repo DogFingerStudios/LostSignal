@@ -8,6 +8,11 @@ using UnityEngine.SceneManagement;
 
 namespace KeepDriving
 {
+    /// <summary>
+    /// Streams Yanorra terrain tiles around the player, starting from the authored spawn terrain.
+    /// Uses map data to build terrain heights, roads, water, and biome textures, place sites,
+    /// and manage vegetation and nearby tree colliders as tiles load and unload.
+    /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Terrain), typeof(TerrainCollider))]
     public sealed class TerrainStream : MonoBehaviour
@@ -117,12 +122,34 @@ namespace KeepDriving
         private static readonly ProfilerMarker CarveWaterMarker = new("TerrainStream.CarveWater");
         private static readonly ProfilerMarker InstallGrasslandMarker = new("TerrainStream.InstallGrassland");
         private const int GrassDetailResolution = 128;
+        [SerializeField, Min(0f)] private float grasslandDrawDistance = 120f;
+        private const int GrassPatchesPerAxis = 16;
+
+        private sealed class GrassTile
+        {
+            public readonly int Resolution;
+            public readonly int PatchSize;
+            public readonly HashSet<Vector2Int> Completed = new();
+            public int FirstGrassLayer = -1;
+
+            public GrassTile(int resolution)
+            {
+                Resolution = resolution;
+                PatchSize = (resolution + GrassPatchesPerAxis - 1) / GrassPatchesPerAxis;
+            }
+        }
+
+        private readonly Dictionary<Terrain, GrassTile> _grassTiles = new();
+        private Task<List<int[,]>> _pendingGrass;
+        private Vector2Int _pendingGrassKey;
+        private Terrain _pendingGrassTerrain;
+        private RectInt _pendingGrassPatch;
         private WoodlandBiomes _grassland;
         private DetailPrototype[] _grassPrototypes;
         private float[] _grassVariantWeights;
         private WoodlandBiomes _woodland;
         private TreePrototype[] _woodlandPrototypes;
-        private Task<(float[,] Ground, float[,] Carved, TreeInstance[] Trees, List<int[,]> Grass, byte[,] Paint)> _pendingHeights;
+        private Task<(float[,] Ground, float[,] Carved, TreeInstance[] Trees, byte[,] Paint)> _pendingHeights;
         private Vector2Int _pendingKey;
         private float _retryAfter;
 
@@ -203,12 +230,10 @@ namespace KeepDriving
             LoadGrassland();
             LoadBiomeGround();
             var startingTrees = PrepareWoodland(_spawn.Tile, CancellationToken.None);
-            int startingGrassResolution = _sourceData.detailResolution > 0 && _sourceData.detailPrototypes.Length > 0
-                ? _sourceData.detailResolution : GrassDetailResolution;
-            var startingGrass = PrepareGrassland(_spawn.Tile, startingGrassResolution, CancellationToken.None);
+            bool hasStartingGrass = _grassland?.OverlapsTile(_spawn.Tile) == true;
             var startingPaint = PrepareBiomePaint(_spawn.Tile, _sourceData.alphamapResolution);
             bool hasStartingClearings = _siteClearings != null && _siteClearings.OverlapsTile(_spawn.Tile);
-            if (HasWater(_spawn.Tile) || startingTrees is { Length: > 0 } || startingGrass != null || startingPaint != null || hasStartingClearings)
+            if (HasWater(_spawn.Tile) || startingTrees is { Length: > 0 } || hasStartingGrass || startingPaint != null || hasStartingClearings)
                 CreateStartingTerrain();
             if (hasStartingClearings)
                 ClearAuthoredVegetation(_startingTerrain.terrainData, _spawn.Tile);
@@ -216,7 +241,6 @@ namespace KeepDriving
             _tiles.Add(_spawn.Tile, _startingTerrain);
             AttachRoutes(_spawn.Tile, _startingTerrain, carveStartingTerrain: true);
             InstallWoodland(_startingTerrain, startingTrees);
-            InstallGrassland(_startingTerrain, startingGrass);
             foreach (var key in _sites.Keys)
             {
                 _tiles.TryGetValue(key, out var terrain);
@@ -382,13 +406,12 @@ namespace KeepDriving
                 else if (!completed.IsCanceled && Contains(_pendingKey, min, max))
                 {
                     using var sample = InstallTileMarker.Auto();
-                    var (ground, carved, trees, grass, paint) = completed.Result;
+                    var (ground, carved, trees, paint) = completed.Result;
                     Terrain terrain = CreateTile(_pendingKey, ground, paint);
                     _tiles.Add(_pendingKey, terrain);
 
                     AttachRoutes(_pendingKey, terrain, carved);
                     InstallWoodland(terrain, trees);
-                    InstallGrassland(terrain, grass);
                     InstallSites(_pendingKey, terrain);
                     RefreshNeighbors();
                 }
@@ -417,10 +440,16 @@ namespace KeepDriving
                 }
             }
 
+            if (InitialWindowReady)
+            {
+                PumpGrassland(focus);
+            }
             if (next == null)
             {
-                if (_nextTreeCollider == _nearbyTreeColliders.Count)
+                if (!InitialWindowReady && _nextTreeCollider == _nearbyTreeColliders.Count)
+                {
                     InitialWindowReady = true;
+                }
                 return;
             }
             if (_pendingHeights != null || Time.unscaledTime < _retryAfter) return;
@@ -461,6 +490,7 @@ namespace KeepDriving
             else
             {
                 _woodlandColliderTiles.Remove(terrain);
+                _grassTiles.Remove(terrain);
                 DestroyTile(terrain);
             }
         }
@@ -487,27 +517,26 @@ namespace KeepDriving
 
         private Terrain Find(Vector2Int key) => _tiles.TryGetValue(key, out var terrain) ? terrain : null;
 
-        private (float[,] Ground, float[,] Carved, TreeInstance[] Trees, List<int[,]> Grass, byte[,] Paint) PrepareTile(Vector2Int key, CancellationToken token)
+        private (float[,] Ground, float[,] Carved, TreeInstance[] Trees, byte[,] Paint) PrepareTile(Vector2Int key, CancellationToken token)
         {
             using var sample = PrepareTileMarker.Auto();
             var ground = SampleTile(key, token);
             token.ThrowIfCancellationRequested();
             var trees = PrepareWoodland(key, token);
-            var grass = PrepareGrassland(key, GrassDetailResolution, token);
             var paint = PrepareBiomePaint(key, BiomePaintResolution);
-            if (!HasWater(key)) return (ground, null, trees, grass, paint);
+            if (!HasWater(key)) return (ground, null, trees, paint);
 
             foreach (var water in _waterways)
             {
                 if (!water.Surface.HasChannel(key)) continue;
                 var carved = (float[,])ground.Clone();
                 CarveWater(key, _baseY, _heightRange, carved);
-                return (ground, carved, trees, grass, paint);
+                return (ground, carved, trees, paint);
             }
 
             // Lake meshes have their own waterline and need no original terrain upload.
             CarveWater(key, _baseY, _heightRange, ground);
-            return (ground, null, trees, grass, paint);
+            return (ground, null, trees, paint);
         }
 
         private float[,] SampleTile(Vector2Int key, CancellationToken token)
@@ -970,15 +999,124 @@ namespace KeepDriving
             }
         }
 
-        private List<int[,]> PrepareGrassland(Vector2Int key, int resolution, CancellationToken token) =>
-            _grassland?.GenerateGrass(key, resolution, _grassVariantWeights, point => ExcludeVegetation(key, point), token);
-
-        private void InstallGrassland(Terrain terrain, List<int[,]> layers)
+        private void PumpGrassland(Vector3 focus)
         {
-            if (layers == null) return;
+            if (_grassland == null)
+            {
+                return;
+            }
+
+            if (_pendingGrass != null)
+            {
+                if (!_pendingGrass.IsCompleted)
+                {
+                    return;
+                }
+
+                var finished = _pendingGrass;
+                _pendingGrass = null;
+                if (finished.IsFaulted)
+                {
+                    Debug.LogException(finished.Exception, this);
+                }
+
+                if (_tiles.TryGetValue(_pendingGrassKey, out var currentTerrain) && currentTerrain == _pendingGrassTerrain)
+                {
+                    var state = _grassTiles[currentTerrain];
+                    state.Completed.Add(_pendingGrassPatch.position);
+                    if (finished.Status == TaskStatus.RanToCompletion && finished.Result != null)
+                    {
+                        InstallGrassPatch(currentTerrain, state, _pendingGrassPatch, finished.Result);
+                    }
+                }
+
+                _pendingGrassTerrain = null;
+            }
+
+            Vector2 mapFocus = ToMapPosition(focus);
+            float nearestDistance = float.PositiveInfinity;
+            Terrain nearestTerrain = null;
+            GrassTile nearestState = null;
+            Vector2Int nearestKey = default;
+            RectInt nearestPatch = default;
+            foreach (var (key, terrain) in _tiles)
+            {
+                if (!_grassTiles.TryGetValue(terrain, out var state))
+                {
+                    if (!_grassland.OverlapsTile(key))
+                    {
+                        continue;
+                    }
+
+                    var data = terrain.terrainData;
+                    int resolution = data.detailResolution > 0 && data.detailPrototypes.Length > 0
+                        ? data.detailResolution : GrassDetailResolution;
+                    state = new GrassTile(resolution);
+                    _grassTiles.Add(terrain, state);
+                }
+
+                float east = key.x * TileSize;
+                float north = key.y * TileSize;
+                float cellSize = TileSize / (float)state.Resolution;
+                float reach = Mathf.Max(terrain.detailObjectDistance, grasslandDrawDistance);
+                float reachSquared = reach * reach;
+                for (int z = 0; z < state.Resolution; z += state.PatchSize)
+                {
+                    for (int x = 0; x < state.Resolution; x += state.PatchSize)
+                    {
+                        int width = Mathf.Min(state.PatchSize, state.Resolution - x);
+                        int height = Mathf.Min(state.PatchSize, state.Resolution - z);
+                        var closest = new Vector2(
+                            Mathf.Clamp(mapFocus.x, east + x * cellSize, east + (x + width) * cellSize),
+                            Mathf.Clamp(mapFocus.y, north + z * cellSize, north + (z + height) * cellSize));
+                        float distance = (closest - mapFocus).sqrMagnitude;
+                        if (distance > reachSquared || distance >= nearestDistance
+                            || state.Completed.Contains(new Vector2Int(x, z)))
+                        {
+                            continue;
+                        }
+
+                        nearestDistance = distance;
+                        nearestTerrain = terrain;
+                        nearestState = state;
+                        nearestKey = key;
+                        nearestPatch = new RectInt(x, z, width, height);
+                    }
+                }
+            }
+
+            if (!nearestTerrain)
+            {
+                return;
+            }
+
+            _pendingGrassKey = nearestKey;
+            _pendingGrassTerrain = nearestTerrain;
+            _pendingGrassPatch = nearestPatch;
+            int nearestResolution = nearestState.Resolution;
+            CancellationToken token = _shutdown.Token;
+            _pendingGrass = Task.Run(() => _grassland.GenerateGrass(nearestKey, nearestResolution, nearestPatch,
+                _grassVariantWeights, point => ExcludeVegetation(nearestKey, point), token), token);
+        }
+
+        private void InstallGrassPatch(Terrain terrain, GrassTile state, RectInt patch, List<int[,]> layers)
+        {
             using var sample = InstallGrasslandMarker.Auto();
             TerrainData data = terrain.terrainData;
-            int resolution = layers[0].GetLength(0);
+            if (state.FirstGrassLayer < 0)
+            {
+                terrain.detailObjectDistance = Mathf.Max(terrain.detailObjectDistance, grasslandDrawDistance);
+                state.FirstGrassLayer = InitializeGrassLayers(data, state.Resolution);
+            }
+
+            for (int i = 0; i < layers.Count; i++)
+            {
+                data.SetDetailLayer(patch.x, patch.y, state.FirstGrassLayer + i, layers[i]);
+            }
+        }
+
+        private int InitializeGrassLayers(TerrainData data, int resolution)
+        {
             var existing = data.detailPrototypes;
             var previousLayers = new List<int[,]>(existing.Length);
             if (data.detailResolution > 0)
@@ -1001,8 +1139,7 @@ namespace KeepDriving
             data.detailPrototypes = prototypes.ToArray();
             for (int i = 0; i < previousLayers.Count; i++)
                 data.SetDetailLayer(0, 0, i, previousLayers[i]);
-            for (int i = 0; i < layers.Count; i++)
-                data.SetDetailLayer(0, 0, existing.Length + i, layers[i]);
+            return existing.Length;
         }
 
         private void InstallWoodland(Terrain terrain, TreeInstance[] trees)

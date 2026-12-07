@@ -9,6 +9,11 @@ using UnityEngine;
 
 namespace KeepDriving
 {
+    /// <summary>
+    /// Reads biome and site-clearing polygons from GeoJSON and checks where they overlap terrain.
+    /// Uses biome density to generate repeatable tree placements and grass patches,
+    /// and rasterizes the polygons for terrain painting and map shading.
+    /// </summary>
     internal sealed class WoodlandBiomes
     {
         private const int CellsPerTile = 110;
@@ -168,27 +173,29 @@ namespace KeepDriving
             return trees.ToArray();
         }
 
-        public List<int[,]> GenerateGrass(Vector2Int tile, int resolution, float[] variantWeights,
+        public List<int[,]> GenerateGrass(Vector2Int tile, int resolution, RectInt patch, float[] variantWeights,
             Func<Vector2, bool> excluded, CancellationToken token)
         {
             Rect bounds = TileBounds(tile);
+            float cellSize = YanorraMap.TileSize / (float)resolution;
+            var patchBounds = new Rect(bounds.xMin + patch.x * cellSize, bounds.yMin + patch.y * cellSize,
+                patch.width * cellSize, patch.height * cellSize);
             var candidates = new List<Woodland>();
             foreach (var area in _areas)
-                if (area.Chance > 0f && area.Bounds.Overlaps(bounds)) candidates.Add(area);
+                if (area.Chance > 0f && area.Bounds.Overlaps(patchBounds)) candidates.Add(area);
             if (candidates.Count == 0 || _prefabCount == 0) return null;
 
             float totalWeight = 0f;
             foreach (float weight in variantWeights)
                 totalWeight += weight;
 
-            const float ClumpsPerSquareMeter = .095f;
-            float cellSize = YanorraMap.TileSize / (float)resolution;
+            const float ClumpsPerSquareMeter = .24f;
             float clumpsPerCell = ClumpsPerSquareMeter * cellSize * cellSize;
             List<int[,]> layers = null;
-            for (int z = 0; z < resolution; z++)
+            for (int z = patch.yMin; z < patch.yMax; z++)
             {
                 token.ThrowIfCancellationRequested();
-                for (int x = 0; x < resolution; x++)
+                for (int x = patch.xMin; x < patch.xMax; x++)
                 {
                     float east = bounds.xMin + (x + .5f) * bounds.width / resolution;
                     float north = bounds.yMin + (z + .5f) * bounds.height / resolution;
@@ -206,7 +213,7 @@ namespace KeepDriving
                     if (layers == null)
                     {
                         layers = new List<int[,]>(_prefabCount);
-                        for (int i = 0; i < _prefabCount; i++) layers.Add(new int[resolution, resolution]);
+                        for (int i = 0; i < _prefabCount; i++) layers.Add(new int[patch.height, patch.width]);
                     }
                     for (int clump = 0; clump < count; clump++)
                     {
@@ -214,7 +221,7 @@ namespace KeepDriving
                         int variant = 0;
                         while (variant < variantWeights.Length - 1 && roll >= variantWeights[variant])
                             roll -= variantWeights[variant++];
-                        layers[variant][z, x]++;
+                        layers[variant][z - patch.y, x - patch.x]++;
                     }
                 }
             }
