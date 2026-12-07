@@ -189,7 +189,7 @@ namespace KeepDriving
             foreach (float weight in variantWeights)
                 totalWeight += weight;
 
-            const float ClumpsPerSquareMeter = .24f;
+            const float ClumpsPerSquareMeter = 10.0f;
             float clumpsPerCell = ClumpsPerSquareMeter * cellSize * cellSize;
             List<int[,]> layers = null;
             for (int z = patch.yMin; z < patch.yMax; z++)
