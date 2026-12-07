@@ -129,6 +129,7 @@ namespace KeepDriving
 
             DrawIcon(diamond, new Vector2(map.x + 5, map.yMax + 13), 9, 0, Amber);
             DrawLegend(map, range);
+            FieldPagerManager.Instance?.UI.DrawUnread(map);
         }
 
         Rect MapRect(Rect viewport)

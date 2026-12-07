@@ -125,7 +125,7 @@ namespace KeepDriving
         FieldReceiverUI fieldReceiver;
         RuntimeSettingsPanel runtimeSettings;
         float timeScaleBeforePause;
-        FieldPager fieldPager;
+        FieldPagerUI fieldPager => FieldPagerManager.Instance?.UI;
         TerminalScreen terminalScreen;
         Terminal activeTerminal;
         [SerializeField] Minimap minimap;
@@ -296,7 +296,6 @@ namespace KeepDriving
         void Update()
         {
             RestoreJumpPose();
-            fieldPager?.Advance(Time.unscaledDeltaTime);
             if (terrainStream) terrainStream.Pump(driving ? car.position : player.transform.position);
             bool settledTruck = false;
             foreach (var truck in workTrucks)
@@ -365,9 +364,8 @@ namespace KeepDriving
                 }
                 return;
             }
-            if (keys?.pKey.wasPressedThisFrame == true)
+            if (keys?.pKey.wasPressedThisFrame == true && fieldPager != null)
             {
-                fieldPager ??= new FieldPager();
                 fieldPager.Open();
                 if (horn && horn.isPlaying) horn.Stop();
                 if (footsteps) footsteps.Stop();

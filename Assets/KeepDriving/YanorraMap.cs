@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Xml;
@@ -47,6 +48,35 @@ namespace KeepDriving
             public double[] coordinates;
         }
 
+        internal sealed class Values
+        {
+            private readonly string rawValue;
+
+            public Values(string rawValue)
+            {
+                this.rawValue = rawValue;
+            }
+
+            public double? GetNumber()
+            {
+                if (double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out double result)
+                    && !double.IsNaN(result) && !double.IsInfinity(result))
+                {
+                    return result;
+                }
+
+                return null;
+            }
+
+            public string GetText()
+            {
+                return rawValue;
+            }
+        }
+
+        private static readonly IReadOnlyDictionary<string, Values> EmptySettings =
+            new Dictionary<string, Values>();
+
         internal readonly struct Point
         {
             public readonly double East;
@@ -55,9 +85,9 @@ namespace KeepDriving
             public readonly string Name;
             public readonly float Heading;
             public readonly bool IsCabin;
-            public readonly double? StartingChargePercent;
+            public readonly IReadOnlyDictionary<string, Values> Settings;
 
-            public Point(Feature feature, double? startingChargePercent = null)
+            public Point(Feature feature, IReadOnlyDictionary<string, Values> settings = null)
             {
                 if (!HasMapPoint(feature))
                     throw new FormatException("Expected a Point in Yanorra grid meters within the world boundary.");
@@ -69,15 +99,15 @@ namespace KeepDriving
                 Name = feature.properties?.name;
                 Heading = feature.properties?.heading_deg ?? 0f;
                 IsCabin = feature.properties?.site_type == "Cabin";
-                StartingChargePercent = startingChargePercent;
+                Settings = settings ?? EmptySettings;
             }
 
             public Vector2Int Tile => new Vector2Int(TileIndex(East), TileIndex(North));
         }
 
-        private static Dictionary<string, double> ReadSiteStartingCharges(string json)
+        private static Dictionary<string, Dictionary<string, Values>> ReadSettingsBySiteId(string json)
         {
-            var result = new Dictionary<string, double>(StringComparer.Ordinal);
+            var result = new Dictionary<string, Dictionary<string, Values>>(StringComparer.Ordinal);
             var collection = ReadJsonObject(json);
             var features = collection.Element("features");
             if (features == null)
@@ -89,15 +119,15 @@ namespace KeepDriving
             {
                 var site = feature.Element("properties");
                 string id = (string)site?.Element("id");
-                if (string.IsNullOrWhiteSpace(id) || (string)site?.Element("site_type") != "Horizon Chain node")
+                if (string.IsNullOrWhiteSpace(id))
                 {
                     continue;
                 }
 
-                double? charge = ReadStartingCharge(site);
-                if (charge.HasValue)
+                var settings = ReadSiteSettings(site);
+                if (settings != null)
                 {
-                    result[id] = charge.Value;
+                    result[id] = settings;
                 }
             }
 
@@ -111,7 +141,7 @@ namespace KeepDriving
             return XElement.Load(reader);
         }
 
-        private static double? ReadStartingCharge(XElement site)
+        private static Dictionary<string, Values> ReadSiteSettings(XElement site)
         {
             var settings = site.Element("settings_json");
             string type = (string)settings?.Attribute("type");
@@ -137,25 +167,43 @@ namespace KeepDriving
                     throw new FormatException("Expected a JSON object.");
                 }
 
-                var charge = settings.Element("startingChargePercent");
-                if (charge == null)
+                var values = new Dictionary<string, Values>(StringComparer.Ordinal);
+                foreach (var entry in settings.Elements())
                 {
-                    return null;
+                    string key = (string)entry.Attribute("item") ?? entry.Name.LocalName;
+                    values[key] = new Values(ReadRawValue(entry));
                 }
 
-                if ((string)charge.Attribute("type") != "number"
-                    || !double.TryParse(charge.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double percent)
-                    || !(percent >= 0d && percent <= 100d))
-                {
-                    throw new FormatException("startingChargePercent must be a number from 0 to 100.");
-                }
-
-                return percent;
+                return values;
             }
             catch (Exception error) when (error is XmlException || error is FormatException)
             {
-                Debug.LogWarning($"Invalid settings_json for site '{(string)site.Element("name")}' ({(string)site.Element("id")}). Using default starting charge. {error.Message}");
+                Debug.LogWarning($"Invalid settings_json for site '{(string)site.Element("name")}' ({(string)site.Element("id")}). Using default site settings. {error.Message}");
                 return null;
+            }
+        }
+
+        private static string ReadRawValue(XElement entry)
+        {
+            switch ((string)entry.Attribute("type"))
+            {
+                case "null":
+                    return null;
+                case "array":
+                case "object":
+                    using (var buffer = new MemoryStream())
+                    {
+                        using (var writer = JsonReaderWriterFactory.CreateJsonWriter(buffer, Encoding.UTF8, false))
+                        {
+                            // The JSON writer expects its outer element to be named root.
+                            var root = new XElement("root", entry.Attribute("type"), entry.Nodes());
+                            root.WriteTo(writer);
+                        }
+
+                        return Encoding.UTF8.GetString(buffer.ToArray());
+                    }
+                default:
+                    return entry.Value;
             }
         }
 
@@ -190,7 +238,9 @@ namespace KeepDriving
         public static List<Point> ReadWorkTruckSites(TextAsset asset)
         {
             var points = new List<Point>();
-            foreach (var feature in ReadFeatures(asset))
+            var features = ReadFeatures(asset);
+            var settingsById = ReadSettingsBySiteId(asset.text);
+            foreach (var feature in features)
             {
                 if (feature?.properties?.site_type != "WorkTruck") continue;
                 if (!HasMapPoint(feature))
@@ -199,7 +249,7 @@ namespace KeepDriving
                     Debug.LogWarning($"Skipping WorkTruck site '{label}' in {asset.name}. It needs a point within the Yanorra grid.");
                     continue;
                 }
-                points.Add(new Point(feature));
+                points.Add(CreateSitePoint(feature, settingsById));
             }
             return points;
         }
@@ -209,7 +259,7 @@ namespace KeepDriving
             var result = new Dictionary<Vector2Int, List<Point>>();
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var features = ReadFeatures(asset);
-            var startingCharges = ReadSiteStartingCharges(asset.text);
+            var settingsById = ReadSettingsBySiteId(asset.text);
             foreach (var feature in features)
             {
                 if (feature?.properties?.site_type is not ("Horizon Chain node" or "Cabin"))
@@ -217,15 +267,7 @@ namespace KeepDriving
                     continue;
                 }
 
-                double? startingCharge = null;
-                if (feature.properties.site_type == "Horizon Chain node"
-                    && feature.properties.id != null
-                    && startingCharges.TryGetValue(feature.properties.id, out double charge))
-                {
-                    startingCharge = charge;
-                }
-
-                var point = new Point(feature, startingCharge);
+                var point = CreateSitePoint(feature, settingsById);
                 if (string.IsNullOrWhiteSpace(point.Id) || string.IsNullOrWhiteSpace(point.Name) || !ids.Add(point.Id))
                     throw new FormatException("Each Horizon Chain node and cabin needs a unique id and a name.");
                 if (!result.TryGetValue(point.Tile, out var points))
@@ -233,6 +275,17 @@ namespace KeepDriving
                 points.Add(point);
             }
             return result;
+        }
+
+        private static Point CreateSitePoint(Feature feature, Dictionary<string, Dictionary<string, Values>> settingsById)
+        {
+            string id = feature.properties.id;
+            if (id != null && settingsById.TryGetValue(id, out var settings))
+            {
+                return new Point(feature, settings);
+            }
+
+            return new Point(feature);
         }
 
         internal sealed class Elevation

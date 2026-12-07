@@ -244,11 +244,11 @@ namespace KeepDriving
                 if (!selectedNode) return;
 
                 var (capacityWh, chargeWh) = selectedNode.GetBatteryEnergy();
-                capacity.text = $"{capacityWh:0.#} Wh";
-                draw.text = $"{selectedNode.PowerDrawWatts:0.#} W";
+                capacity.text = $"{capacityWh:0.0} Wh";
+                draw.text = $"{selectedNode.PowerDrawWatts:0.0} W";
                 charge.text = capacityWh > 0
-                    ? $"{chargeWh:0.#} Wh ({chargeWh / capacityWh:P0})"
-                    : $"{chargeWh:0.#} Wh";
+                    ? $"{chargeWh:0.0} Wh ({chargeWh / capacityWh:P0})"
+                    : $"{chargeWh:0.0} Wh";
             }
 
             details.schedule.Execute(RefreshPower).Every(500);

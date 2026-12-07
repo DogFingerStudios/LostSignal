@@ -720,7 +720,18 @@ namespace KeepDriving
                 {
                     Node dish = Instantiate(satelliteDish, position, rotation, _sitesRoot.transform);
                     dish.NodeName = point.Name;
-                    dish.StartingChargePercent = point.StartingChargePercent;
+                    if (point.Settings.TryGetValue("startingChargePercent", out var charge))
+                    {
+                        double? percent = charge.GetNumber();
+                        if (percent is >= 0d and <= 100d)
+                        {
+                            dish.StartingChargePercent = percent;
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"Invalid startingChargePercent for site '{point.Name}' ({point.Id}). Expected a number from 0 to 100. Using default starting charge.", this);
+                        }
+                    }
                     instance = dish.gameObject;
                 }
                 instance.name = point.Name;
