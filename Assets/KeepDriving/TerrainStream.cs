@@ -131,6 +131,8 @@ namespace KeepDriving
             public readonly int PatchSize;
             public readonly HashSet<Vector2Int> Completed = new();
             public int FirstGrassLayer = -1;
+            public float GrassWindStrength;
+            public float GrassWindSpeed;
 
             public GrassTile(int resolution)
             {
@@ -1099,6 +1101,23 @@ namespace KeepDriving
                 _grassVariantWeights, point => ExcludeVegetation(nearestKey, point), token), token);
         }
 
+        internal void ApplyGrassWind(float wind)
+        {
+            foreach (var (terrain, state) in _grassTiles)
+            {
+                if (terrain && terrain != _source && state.FirstGrassLayer >= 0)
+                {
+                    SetGrassWind(terrain.terrainData, state, wind);
+                }
+            }
+        }
+
+        private static void SetGrassWind(TerrainData data, GrassTile state, float wind)
+        {
+            data.wavingGrassStrength = Mathf.Lerp(state.GrassWindStrength, 1f, wind);
+            data.wavingGrassSpeed = Mathf.Lerp(state.GrassWindSpeed, 1f, wind);
+        }
+
         private void InstallGrassPatch(Terrain terrain, GrassTile state, RectInt patch, List<int[,]> layers)
         {
             using var sample = InstallGrasslandMarker.Auto();
@@ -1107,6 +1126,12 @@ namespace KeepDriving
             {
                 terrain.detailObjectDistance = Mathf.Max(terrain.detailObjectDistance, grasslandDrawDistance);
                 state.FirstGrassLayer = InitializeGrassLayers(data, state.Resolution);
+                state.GrassWindStrength = data.wavingGrassStrength;
+                state.GrassWindSpeed = data.wavingGrassSpeed;
+                if (terrain != _source && WeatherController.Instance)
+                {
+                    SetGrassWind(data, state, WeatherController.Instance.FoliageWind);
+                }
             }
 
             for (int i = 0; i < layers.Count; i++)

@@ -1,0 +1,452 @@
+using UnityEngine;
+using UnityEngine.Audio;
+
+namespace KeepDriving
+{
+    /// <summary>
+    /// Blends sky, fog, wind, and camera-local rain from a single weather preset.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class WeatherController : MonoBehaviour
+    {
+        public enum WeatherPreset
+        {
+            Clear,
+            Overcast,
+            Rain
+        }
+
+        public static WeatherController Instance { get; private set; }
+        internal float FoliageWind { get; private set; }
+
+        [SerializeField] private WeatherPreset preset = WeatherPreset.Rain;
+        [SerializeField, Range(0f, 1f), Tooltip("Controls rainfall during the Rain preset. 1 is a torrential downpour.")]
+        private float rainIntensity = .9f;
+        [SerializeField, Min(0f)] private float transitionSeconds = 40f;
+        [SerializeField, Range(0f, 360f)] private float windHeading = 65f;
+        [SerializeField, Min(0f)] private float gustStrength = 3f;
+        [SerializeField, Range(0f, 1f)] private float audioVolume = .45f;
+        [SerializeField] private Camera view;
+        [SerializeField] private PrototypeController driver;
+        [SerializeField] private TerrainStream terrainStream;
+        [SerializeField] private Light sun;
+        [SerializeField] private Shader skyShader;
+        [SerializeField] private Shader rainShader;
+        [SerializeField] private AudioMixerGroup audioOutput;
+        [SerializeField] private LayerMask shelterLayers = Physics.DefaultRaycastLayers;
+
+        private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
+        private static readonly int CloudOffset = Shader.PropertyToID("_CloudOffset");
+        private static readonly int HorizonColor = Shader.PropertyToID("_HorizonColor");
+        private static readonly int RoadWetness = Shader.PropertyToID("_LostSignalRoadWetness");
+        private static readonly int SplashMode = Shader.PropertyToID("_SplashMode");
+        private static readonly int TreeWind = Shader.PropertyToID("_CTI_SRP_Wind");
+        private static readonly int TreeTurbulence = Shader.PropertyToID("_CTI_SRP_Turbulence");
+
+        private Material originalSky, sky, rainMaterial, splashMaterial;
+        private readonly System.Random splashRandom = new();
+        private Color originalFog;
+        private float originalSunIntensity;
+        private Vector4 originalTreeWind;
+        private float originalTreeTurbulence, originalRoadWetness;
+        private ParticleSystem rain, splashes;
+        private AudioSource rainAudio, windAudio;
+        private AudioLowPassFilter rainFilter;
+        private float cloudCover, precipitationBlend, windSpeed, nextShelterCheck, nextGrassUpdate;
+        private float ActiveRainIntensity => precipitationBlend * Mathf.Clamp01(rainIntensity);
+        private float wetness, splashTimer;
+        private Vector2 cloudOffset;
+        private Vector3 lastCameraPosition;
+        private bool started, sheltered;
+
+        public void SetPreset(WeatherPreset value)
+        {
+            preset = value;
+        }
+
+        private void OnEnable()
+        {
+            if (Instance && Instance != this)
+            {
+                enabled = false;
+                return;
+            }
+
+            Instance = this;
+        }
+
+        private void LateUpdate()
+        {
+            if (!view)
+            {
+                view = Camera.main;
+            }
+
+            if (!view || (terrainStream && terrainStream.HasSource && !terrainStream.InitialWindowReady))
+            {
+                return;
+            }
+
+            (float clouds, float precipitation, float wind) = preset switch
+            {
+                WeatherPreset.Rain => (.94f, 1f, 8f),
+                WeatherPreset.Overcast => (.72f, 0f, 5f),
+                _ => (.24f, 0f, 1.5f)
+            };
+            if (!started)
+            {
+                StartWeather();
+                cloudCover = clouds;
+                precipitationBlend = precipitation;
+                windSpeed = wind;
+                wetness = ActiveRainIntensity;
+            }
+
+            float dt = Time.deltaTime;
+            float blend = transitionSeconds > 0f ? dt / transitionSeconds : 1f;
+            cloudCover = Mathf.MoveTowards(cloudCover, clouds, blend);
+            precipitationBlend = Mathf.MoveTowards(precipitationBlend, precipitation, blend);
+            windSpeed = Mathf.MoveTowards(windSpeed, wind, blend * 8f);
+            float gust = Mathf.PerlinNoise(Time.time * .23f, 4f) * gustStrength * cloudCover;
+            float gustPulse = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.36f, .68f,
+                Mathf.PerlinNoise(Time.time * .4f, 12f)));
+            Vector3 direction = Quaternion.Euler(0f, windHeading, 0f) * Vector3.forward;
+            Vector3 windVelocity = direction * (windSpeed + gust);
+
+            ApplySky(windVelocity, dt);
+            FoliageWind = Mathf.Clamp01(windVelocity.magnitude / 12f);
+            Shader.SetGlobalVector(TreeWind, new Vector4(direction.x, 0f, direction.z, FoliageWind));
+            if (terrainStream && Time.time >= nextGrassUpdate)
+            {
+                terrainStream.ApplyGrassWind(FoliageWind);
+                nextGrassUpdate = Time.time + .5f;
+            }
+
+            Shader.SetGlobalFloat(TreeTurbulence, gust * .15f);
+            wetness = Mathf.MoveTowards(wetness, ActiveRainIntensity, dt * .10f);
+            Shader.SetGlobalFloat(RoadWetness, wetness);
+            // Steady wind tips falling drops slightly. Gusts carry them further sideways.
+            UpdateRain(direction * (windSpeed * .19f + gustPulse * (gustStrength + gust) * .6f), dt);
+        }
+
+        private void StartWeather()
+        {
+            originalSky = RenderSettings.skybox;
+            originalFog = RenderSettings.fogColor;
+            originalSunIntensity = sun ? sun.intensity : 0f;
+            originalTreeWind = Shader.GetGlobalVector(TreeWind);
+            originalTreeTurbulence = Shader.GetGlobalFloat(TreeTurbulence);
+            originalRoadWetness = Shader.GetGlobalFloat(RoadWetness);
+            splashTimer = 0f;
+            nextShelterCheck = 0f;
+            nextGrassUpdate = 0f;
+            lastCameraPosition = view.transform.position;
+
+            if (skyShader)
+            {
+                sky = new Material(skyShader);
+                RenderSettings.skybox = sky;
+            }
+
+            if (rainShader)
+            {
+                CreateRain();
+                CreateSplashes();
+            }
+
+            rainAudio = CreateAmbience("Rain ambience", true);
+            windAudio = CreateAmbience("Wind ambience", false);
+            rainFilter = rainAudio.gameObject.AddComponent<AudioLowPassFilter>();
+            started = true;
+        }
+
+        private void ApplySky(Vector3 wind, float dt)
+        {
+            float overcast = Mathf.InverseLerp(.24f, .94f, cloudCover);
+            Color fog = Color.Lerp(originalFog, new Color(.36f, .43f, .49f), overcast);
+            RenderSettings.fogColor = fog;
+            if (sun)
+            {
+                sun.intensity = originalSunIntensity * Mathf.Lerp(1f, .44f, overcast);
+            }
+
+            if (sky)
+            {
+                cloudOffset += new Vector2(wind.x, wind.z) * (dt * .0015f);
+                sky.SetFloat(CloudCover, cloudCover);
+                sky.SetVector(CloudOffset, new Vector4(cloudOffset.x, cloudOffset.y, 0f, 0f));
+                sky.SetColor(HorizonColor, fog);
+            }
+        }
+
+        private void CreateRain()
+        {
+            var emitter = new GameObject("Weather rain");
+            emitter.transform.SetParent(transform, false);
+            rain = emitter.AddComponent<ParticleSystem>();
+            rain.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = rain.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.60f, .95f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(.009f, .019f);
+            main.maxParticles = 5200;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+
+            var shape = rain.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(23f, .15f, 23f);
+
+            var velocity = rain.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = new ParticleSystem.MinMaxCurve(-.45f, .45f);
+            velocity.y = new ParticleSystem.MinMaxCurve(-19f, -14f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-.45f, .45f);
+
+            var renderer = emitter.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.cameraVelocityScale = 0f;
+            renderer.velocityScale = .014f;
+            renderer.lengthScale = 1.6f;
+            rainMaterial = new Material(rainShader);
+            renderer.sharedMaterial = rainMaterial;
+        }
+
+        private void CreateSplashes()
+        {
+            var emitter = new GameObject("Rain splashes");
+            emitter.transform.SetParent(transform, false);
+            splashes = emitter.AddComponent<ParticleSystem>();
+            splashes.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = splashes.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startSpeed = 0f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.14f, .26f);
+            main.maxParticles = 32;
+
+            var emission = splashes.emission;
+            emission.enabled = false;
+            var shape = splashes.shape;
+            shape.enabled = false;
+            var size = splashes.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, .25f, 1f, 1f));
+            var color = splashes.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = fade;
+
+            splashMaterial = new Material(rainShader);
+            splashMaterial.SetFloat(SplashMode, 1f);
+            var renderer = emitter.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+            renderer.sharedMaterial = splashMaterial;
+            splashes.Play(false);
+        }
+
+        private void UpdateSplashes(Vector3 cameraPosition, bool underCover, float dt)
+        {
+            if (!splashes)
+            {
+                return;
+            }
+
+            if (underCover || ActiveRainIntensity < .02f)
+            {
+                return;
+            }
+
+            splashTimer -= dt * ActiveRainIntensity;
+            if (splashTimer > 0f)
+            {
+                return;
+            }
+
+            splashTimer = .09f;
+            Vector3 look = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
+            Vector3 center = cameraPosition + look * 4.5f;
+            for (int index = 0; index < 4; index++)
+            {
+                float angle = (float)splashRandom.NextDouble() * 2f * Mathf.PI;
+                float radius = Mathf.Sqrt((float)splashRandom.NextDouble()) * 6.5f;
+                Vector3 origin = center + new Vector3(Mathf.Cos(angle) * radius, 6f, Mathf.Sin(angle) * radius);
+                if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 16f,
+                    shelterLayers, QueryTriggerInteraction.Ignore) || hit.collider is not TerrainCollider || hit.normal.y < .88f)
+                {
+                    continue;
+                }
+
+                float lift = terrainStream ? terrainStream.LandRouteHeightOffset(hit.point) : 0f;
+                var drop = new ParticleSystem.EmitParams
+                {
+                    position = hit.point + Vector3.up * (lift + .025f),
+                    startSize = Mathf.Lerp(.13f, .29f, (float)splashRandom.NextDouble()),
+                    startColor = new Color(.72f, .79f, .83f, lift > 0f ? .48f : .27f)
+                };
+                splashes.Emit(drop, 1);
+            }
+        }
+
+        private void UpdateRain(Vector3 wind, float dt)
+        {
+            Vector3 cameraPosition = view.transform.position;
+            if (Time.time >= nextShelterCheck)
+            {
+                sheltered = Physics.Raycast(cameraPosition + Vector3.up * .1f, Vector3.up,
+                    10f, shelterLayers, QueryTriggerInteraction.Ignore);
+                nextShelterCheck = Time.time + .15f;
+            }
+
+            bool underCover = sheltered || (driver && driver.IsInTruckCab);
+            if (rain)
+            {
+                if ((cameraPosition - lastCameraPosition).sqrMagnitude > 40f * 40f)
+                {
+                    rain.Clear(false);
+                    if (splashes)
+                    {
+                        splashes.Clear(false);
+                    }
+                }
+
+                // Emit upwind so slanted drops still pass through the camera's surroundings.
+                rain.transform.position = cameraPosition + Vector3.up * 8f - wind * .32f;
+                var velocity = rain.velocityOverLifetime;
+                velocity.x = new ParticleSystem.MinMaxCurve(wind.x - .45f, wind.x + .45f);
+                velocity.z = new ParticleSystem.MinMaxCurve(wind.z - .45f, wind.z + .45f);
+
+                var emission = rain.emission;
+                float intensity = ActiveRainIntensity;
+                emission.rateOverTime = underCover ? 0f : intensity * Mathf.Lerp(550f, 5200f, intensity);
+                var main = rain.main;
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(.57f, .66f, .73f, Mathf.Lerp(.14f, .29f, intensity)),
+                    new Color(.72f, .79f, .83f, Mathf.Lerp(.30f, .56f, intensity)));
+                if (underCover && rain.isPlaying)
+                {
+                    rain.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+                else if (!underCover && ActiveRainIntensity > .001f && !rain.isPlaying)
+                {
+                    rain.Play(false);
+                }
+            }
+
+            UpdateSplashes(cameraPosition, underCover, dt);
+            lastCameraPosition = cameraPosition;
+            float audioBlend = 1f - Mathf.Exp(-6f * dt);
+            rainAudio.volume = Mathf.Lerp(rainAudio.volume,
+                audioVolume * ActiveRainIntensity * (underCover ? .48f : 1f), audioBlend);
+            windAudio.volume = Mathf.Lerp(windAudio.volume,
+                audioVolume * FoliageWind * (underCover ? .2f : .58f), audioBlend);
+            rainFilter.cutoffFrequency = underCover ? 850f : 22000f;
+        }
+
+        private AudioSource CreateAmbience(string objectName, bool precipitation)
+        {
+            var audioObject = new GameObject(objectName);
+            audioObject.transform.SetParent(transform, false);
+            var source = audioObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = true;
+            source.volume = 0f;
+            source.outputAudioMixerGroup = audioOutput;
+
+            // Filter two passes of the same noise so the filter state wraps at the loop boundary.
+            const int sampleRate = 24000;
+            var samples = new float[sampleRate * 3];
+            float low = 0f, smooth = 0f;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var random = new System.Random(precipitation ? 91 : 131);
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    float noise = (float)(random.NextDouble() * 2.0 - 1.0);
+                    low += .012f * (noise - low);
+                    smooth += .28f * (noise - smooth);
+                    samples[i] = precipitation ? (smooth - low) * .8f : low * 2f;
+                }
+            }
+
+            source.clip = AudioClip.Create(objectName, samples.Length, 1, sampleRate, false);
+            source.clip.SetData(samples, 0);
+            source.Play();
+            return source;
+        }
+
+        private void OnDisable()
+        {
+            if (Instance != this)
+            {
+                return;
+            }
+
+            Instance = null;
+            if (!started)
+            {
+                return;
+            }
+
+            started = false;
+            if (!sky || RenderSettings.skybox == sky)
+            {
+                RenderSettings.skybox = originalSky;
+                RenderSettings.fogColor = originalFog;
+            }
+
+            FoliageWind = 0f;
+            if (terrainStream)
+            {
+                terrainStream.ApplyGrassWind(0f);
+            }
+
+            if (sun)
+            {
+                sun.intensity = originalSunIntensity;
+            }
+
+            Shader.SetGlobalVector(TreeWind, originalTreeWind);
+            Shader.SetGlobalFloat(TreeTurbulence, originalTreeTurbulence);
+            Shader.SetGlobalFloat(RoadWetness, originalRoadWetness);
+            if (splashes)
+            {
+                splashes.gameObject.SetActive(false);
+                Destroy(splashes.gameObject);
+            }
+
+            splashes = null;
+            Destroy(splashMaterial);
+            splashMaterial = null;
+            if (rain)
+            {
+                rain.gameObject.SetActive(false);
+                Destroy(rain.gameObject);
+            }
+
+            rain = null;
+            Destroy(rainMaterial);
+            Destroy(sky);
+            sky = null;
+            rainMaterial = null;
+            StopAmbience(rainAudio);
+            StopAmbience(windAudio);
+        }
+
+        private static void StopAmbience(AudioSource source)
+        {
+            if (source)
+            {
+                source.Stop();
+                Destroy(source.clip);
+                Destroy(source.gameObject);
+            }
+        }
+    }
+}

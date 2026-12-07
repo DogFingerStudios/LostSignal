@@ -41,6 +41,7 @@ Shader "Keep Driving/Route Edge Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 
             float _EdgeFeather;
+            float _LostSignalRoadWetness;
 
             Varyings RouteVertex(Attributes input, out float4 route : TEXCOORD11)
             {
@@ -81,8 +82,29 @@ Shader "Keep Driving/Route Edge Lit"
                 float profile = lerp(1.2, 2.2, grain);
                 float opacity = pow(progress, profile);
                 clip(opacity - 0.001);
-                half4 color;
-                LitPassFragment(input, color);
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                #if defined(_PARALLAXMAP)
+                    #if defined(REQUIRES_TANGENT_SPACE_VIEW_DIR_INTERPOLATOR)
+                        half3 viewDirTS = input.viewDirTS;
+                    #else
+                        half3 viewDirWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                        half3 viewDirTS = GetViewDirectionTangentSpace(input.tangentWS, input.normalWS, viewDirWS);
+                    #endif
+                    ApplyPerPixelDisplacement(viewDirTS, input.uv);
+                #endif
+
+                SurfaceData surfaceData;
+                InitializeStandardLitSurfaceData(input.uv, surfaceData);
+                half damp = saturate(_LostSignalRoadWetness) * lerp(.55, 1.0, grain);
+                surfaceData.albedo *= lerp(1.0, .63, damp);
+                surfaceData.smoothness = lerp(surfaceData.smoothness, max(surfaceData.smoothness, .62), damp);
+
+                InputData inputData;
+                InitializeInputData(input, surfaceData.normalTS, inputData);
+                InitializeBakedGIData(input, inputData);
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 color.a = opacity * _BaseColor.a;
                 return color;
             }

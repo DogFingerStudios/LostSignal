@@ -53,6 +53,7 @@ namespace KeepDriving
         AudioClip generatedTyreSkid;
         float tyreSlip;
         bool driving, thirdPerson;
+        internal bool IsInTruckCab => driving && !thirdPerson;
         float yaw, pitch, verticalSpeed;
         float carVerticalSpeed, steering, bodyPitch, bodyRoll;
         float lastDrivingLook;
