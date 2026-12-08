@@ -1115,6 +1115,16 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 302595b93370c52408825d7fb07d09be, type: 3}
   - {fileID: 8300000, guid: 2bb076cd89fe2a148a76da2a45c910e4, type: 3}
   - {fileID: 8300000, guid: 0b8aed54efbbfa946af2f31d3d92f9cd, type: 3}
+  waterWalk:
+  - {fileID: 8300000, guid: adf4e7fa93007bd49937217a0922f285, type: 3}
+  - {fileID: 8300000, guid: b9a5f4a46006d6f429a02ea0fadc4809, type: 3}
+  - {fileID: 8300000, guid: 6755e20b5c79018438c8aed7439dcfed, type: 3}
+  - {fileID: 8300000, guid: caf48be4d869fe24f85866b95cdbe017, type: 3}
+  waterRun:
+  - {fileID: 8300000, guid: 3529918bd1dd74644ba7748b90343695, type: 3}
+  - {fileID: 8300000, guid: 5cb5fe43bdf748744a0458fdffed8e70, type: 3}
+  - {fileID: 8300000, guid: 5ca9e0641870f9341a75bcbda5787159, type: 3}
+  - {fileID: 8300000, guid: 843ca7d8bd153734daf10be927b430ad, type: 3}
 --- !u!1 &2100000001
 GameObject:
   m_ObjectHideFlags: 0
@@ -1812,6 +1822,70 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::LoadingScreen
   panel: {fileID: 2100000013}
   loadingLabel: {fileID: 2100000011}
+--- !u!1 &2100000100
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2100000101}
+  - component: {fileID: 2100000102}
+  m_Layer: 0
+  m_Name: WeatherController
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2100000101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100000100}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2100000102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100000100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e819f2556234124a29c967910f73af5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.WeatherController
+  preset: 2
+  rainIntensity: 0.9
+  snowIntensity: 0
+  maximumSnowCoverage: 0.9
+  snowAccumulationSeconds: 60
+  snowMeltSeconds: 150
+  transitionSeconds: 40
+  windHeading: 65
+  gustStrength: 3
+  audioVolume: 0.45
+  view: {fileID: 63276286}
+  driver: {fileID: 988729359}
+  terrainStream: {fileID: 919439685}
+  sun: {fileID: 1439098301}
+  skyShader: {fileID: 4800000, guid: 7a627e1e12ad46bbbf16011dec147ccd, type: 3}
+  rainShader: {fileID: 4800000, guid: f3b72d5310074215a7da3689081fa5e2, type: 3}
+  audioOutput: {fileID: -1283452920924675401, guid: 0acfd3505c6483340bdc2dd19bfdfa38, type: 2}
+  shelterLayers:
+    serializedVersion: 2
+    m_Bits: 4294967291
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1828,3 +1902,4 @@ SceneRoots:
   - {fileID: 70193623}
   - {fileID: 2100000002}
   - {fileID: 516846076}
+  - {fileID: 2100000101}

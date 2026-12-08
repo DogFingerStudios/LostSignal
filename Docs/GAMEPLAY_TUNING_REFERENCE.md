@@ -95,6 +95,16 @@ emission.rateOverTime = underCover ? 0f : 1.15f * intensity * Mathf.Lerp(550f, 5
 
 `main.maxParticles` in `CreateRain()` caps how many drops can be alive at once. If that cap limits the extra rain near **1**, raise it from `5200` to `6000` to leave room for the example increase. More live particles can cost more to render. No QGIS rebake is needed. [Live particle cap](../Assets/KeepDriving/WeatherController.cs#L195)
 
+## Snow intensity
+
+In the KeepDriving scene, select **WeatherController** and adjust **Snow Intensity** from **0** to **1**. It defaults to **0** and can be changed during Play mode. Snow is independent of **Rain Intensity** and the weather preset. To get heavy rain and snow together, select **Rain** and set both sliders to **1**. Snowflakes drift with the wind and disappear under cover.
+
+## Snow accumulation and tracks
+
+**Maximum Snow Coverage** on **WeatherController** caps the visible snow on terrain and roads. It defaults to **0.9**. **Snow Accumulation Seconds** defaults to **60** at full snowfall. Lower **Snow Intensity** builds snow more slowly. **Snow Melt Seconds** defaults to **150** for a full cover after snowfall stops.
+
+Bubba leaves alternating footprints, and the truck leaves tire tracks on snow-covered ground during normal driving. Continued snowfall gradually fills the impressions. Recent marks use map coordinates so they stay aligned across terrain tile and world-origin changes. Coverage is visual and requires no QGIS rebake.
+
 ## Road puddles
 
 On **WeatherController**, **Puddle Fill Seconds** defaults to **60**. This is the time to reach maximum coverage at full rain intensity. At the default rain intensity of **0.9**, it takes about **67 seconds** from dry roads. Small puddles appear first and spread as more rain falls. **Puddle Drain Seconds** defaults to **100** and sets the time for fully grown puddles to drain once rainfall stops.

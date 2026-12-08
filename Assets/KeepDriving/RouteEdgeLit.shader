@@ -40,6 +40,8 @@ Shader "Keep Driving/Route Edge Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
 
+            #include "SnowCover.hlsl"
+
             float _EdgeFeather;
             float _LostSignalRoadWetness;
             float _LostSignalRoadPuddles;
@@ -134,6 +136,12 @@ Shader "Keep Driving/Route Edge Lit"
                     half3 waterNormal = normalize(half3(ripple.x * .025, 1.0, ripple.y * .025));
                     inputData.normalWS = normalize(lerp(inputData.normalWS, waterNormal, puddle));
                 }
+
+                half snow = SnowCoverAmount(inputData.positionWS, normalize(input.normalWS).y);
+                surfaceData.albedo = lerp(surfaceData.albedo, half3(.86, .91, .95), snow);
+                surfaceData.smoothness = lerp(surfaceData.smoothness, .24, snow);
+                surfaceData.metallic = lerp(surfaceData.metallic, 0.0, snow);
+                puddle *= 1.0 - snow;
 
                 InitializeBakedGIData(input, inputData);
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);

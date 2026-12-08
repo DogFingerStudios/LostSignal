@@ -63,6 +63,10 @@ namespace KeepDriving
             leftFoot = !leftFoot;
             var weather = WeatherController.Instance;
             bool inPuddle = weather && weather.TrySplashFootstep(foot, running);
+            if (weather)
+            {
+                weather.MarkSnowFootstep(foot, displacement / distance);
+            }
             if (!source)
             {
                 return;

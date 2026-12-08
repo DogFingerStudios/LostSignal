@@ -58,6 +58,8 @@ namespace KeepDriving
         float carVerticalSpeed, steering, bodyPitch, bodyRoll;
         float lastDrivingLook;
         bool carGrounded = true;
+        private Rigidbody snowTrackTruck;
+        private Vector2 lastSnowTrackPosition;
         sealed class WorkTruck
         {
             public Rigidbody Body;
@@ -642,6 +644,7 @@ namespace KeepDriving
 
             car.MoveRotation(rotation);
             car.MovePosition(next);
+            UpdateSnowTireTracks(position, next, rotation);
 
             Vector3 headingForward = flat * Vector3.forward;
             float lateralSpeed = Vector3.Dot(carVelocity, flat * Vector3.right);
@@ -654,6 +657,41 @@ namespace KeepDriving
             bodyPitch = Mathf.Lerp(bodyPitch, pitchTarget, 1f - Mathf.Exp(-7f * dt));
             bodyRoll = Mathf.Lerp(bodyRoll, rollTarget, 1f - Mathf.Exp(-7f * dt));
             if (carBody) carBody.localRotation = Quaternion.Euler(bodyPitch, 0f, bodyRoll);
+        }
+
+        private void UpdateSnowTireTracks(Vector3 previous, Vector3 next, Quaternion rotation)
+        {
+            var weather = WeatherController.Instance;
+            if (!driving || !carGrounded || !terrainStream || !weather || !weather.CanMarkSnow)
+            {
+                snowTrackTruck = null;
+                return;
+            }
+
+            Vector2 mapPosition = terrainStream.ToMapPosition(next);
+            Vector2 travel = mapPosition - lastSnowTrackPosition;
+            if (snowTrackTruck != car || travel.sqrMagnitude > 9f)
+            {
+                travel = mapPosition - terrainStream.ToMapPosition(previous);
+                lastSnowTrackPosition = mapPosition - travel;
+                snowTrackTruck = car;
+            }
+
+            float distance = travel.magnitude;
+            if (distance < .24f)
+            {
+                return;
+            }
+
+            lastSnowTrackPosition = mapPosition;
+            Vector2 direction = travel / distance;
+            foreach (Vector3 contact in activeTruck.TireContacts)
+            {
+                if (GroundAt(next + rotation * contact, out var hit))
+                {
+                    weather.MarkSnowTire(hit, direction, Mathf.Min(distance, 1.5f));
+                }
+            }
         }
 
         void ResolveTreeCollision(Vector3 position, ref Vector3 next, ref Quaternion rotation)

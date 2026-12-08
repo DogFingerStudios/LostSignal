@@ -22,6 +22,12 @@ namespace KeepDriving
         [SerializeField] private WeatherPreset preset = WeatherPreset.Rain;
         [SerializeField, Range(0f, 1f), Tooltip("Controls rainfall during the Rain preset. 1 is a torrential downpour.")]
         private float rainIntensity = .9f;
+        [SerializeField, Range(0f, 1f), Tooltip("Controls snowfall independently of the weather preset and rain.")]
+        private float snowIntensity;
+        [SerializeField, Range(0f, 1f)] private float maximumSnowCoverage = .9f;
+        [SerializeField, Min(1f)] private float snowAccumulationSeconds = 60f;
+        [SerializeField, Min(1f)] private float snowMeltSeconds = 150f;
+        internal bool CanMarkSnow => snowCoverage >= .12f && terrainStream && terrainStream.HasSource;
         [SerializeField, Min(1f)] private float puddleFillSeconds = 60f;
         [SerializeField, Min(1f)] private float puddleDrainSeconds = 100f;
         [SerializeField, Min(0f)] private float transitionSeconds = 40f;
@@ -41,6 +47,7 @@ namespace KeepDriving
         private static readonly int CloudOffset = Shader.PropertyToID("_CloudOffset");
         private static readonly int HorizonColor = Shader.PropertyToID("_HorizonColor");
         private static readonly int RoadWetness = Shader.PropertyToID("_LostSignalRoadWetness");
+        private static readonly int SnowCoverage = Shader.PropertyToID("_LostSignalSnowCoverage");
         private static readonly int RoadPuddles = Shader.PropertyToID("_LostSignalRoadPuddles");
         private static readonly int SplashMode = Shader.PropertyToID("_SplashMode");
         private static readonly int TreeWind = Shader.PropertyToID("_CTI_SRP_Wind");
@@ -52,12 +59,14 @@ namespace KeepDriving
         private float originalSunIntensity;
         private Vector4 originalTreeWind;
         private float originalTreeTurbulence, originalRoadWetness, originalRoadPuddles;
-        private ParticleSystem rain, splashes;
+        private ParticleSystem rain, snow, splashes;
         private AudioSource rainAudio, windAudio;
         private AudioLowPassFilter rainFilter;
         private float cloudCover, precipitationBlend, windSpeed, nextShelterCheck, nextGrassUpdate;
         private float ActiveRainIntensity => precipitationBlend * Mathf.Clamp01(rainIntensity);
         private float wetness, puddleLevel, splashTimer;
+        private float snowCoverage, snowBurial, originalSnowCoverage;
+        private SnowTracks snowTracks;
         private Vector2 cloudOffset;
         private Vector3 lastCameraPosition;
         private bool started, sheltered;
@@ -129,8 +138,75 @@ namespace KeepDriving
             wetness = Mathf.MoveTowards(wetness, ActiveRainIntensity, dt * .10f);
             Shader.SetGlobalFloat(RoadWetness, wetness);
             UpdateRoadPuddles(dt);
+            UpdateSnowCover(dt);
             // Steady wind tips falling drops slightly. Gusts carry them further sideways.
-            UpdateRain(direction * (windSpeed * .19f + gustPulse * (gustStrength + gust) * .6f), dt);
+            UpdatePrecipitation(direction * (windSpeed * .19f + gustPulse * (gustStrength + gust) * .6f), windVelocity, dt);
+        }
+
+        private void UpdateSnowCover(float dt)
+        {
+            float snowfall = Mathf.Clamp01(snowIntensity);
+            float limit = Mathf.Clamp01(maximumSnowCoverage);
+            snowCoverage = Mathf.Min(snowCoverage, limit);
+            if (snowfall > 0f)
+            {
+                snowCoverage = Mathf.MoveTowards(snowCoverage, limit,
+                    snowfall * limit * dt / Mathf.Max(1f, snowAccumulationSeconds));
+                snowBurial += snowfall * dt / 14f;
+            }
+            else
+            {
+                snowCoverage = Mathf.MoveTowards(snowCoverage, 0f, limit * dt / Mathf.Max(1f, snowMeltSeconds));
+            }
+
+            Shader.SetGlobalFloat(SnowCoverage, snowCoverage);
+            if (snowTracks != null)
+            {
+                if (snowCoverage <= 0f || !terrainStream)
+                {
+                    ClearSnowTracks();
+                }
+                else
+                {
+                    Vector3 position = view.transform.position;
+                    snowTracks.Update(position, terrainStream.ToMapPosition(position), snowBurial);
+                }
+            }
+        }
+
+        internal void MarkSnowFootstep(Vector3 foot, Vector3 forward)
+        {
+            if (!CanMarkSnow || !Physics.Raycast(foot + Vector3.up * .25f, Vector3.down, out RaycastHit hit,
+                .65f, shelterLayers, QueryTriggerInteraction.Ignore) || hit.collider is not TerrainCollider)
+            {
+                return;
+            }
+
+            AddSnowMark(hit, new Vector2(forward.x, forward.z).normalized, .31f, .155f, true);
+        }
+
+        internal void MarkSnowTire(RaycastHit hit, Vector2 direction, float travel)
+        {
+            AddSnowMark(hit, direction, .32f + travel, .24f, false, travel * .5f);
+        }
+
+        private void AddSnowMark(RaycastHit hit, Vector2 direction, float length, float width,
+            bool foot, float setback = 0f)
+        {
+            if (!CanMarkSnow || hit.collider is not TerrainCollider || hit.normal.y < .72f)
+            {
+                return;
+            }
+
+            snowTracks ??= new SnowTracks();
+            Vector2 center = terrainStream.ToMapPosition(hit.point) - direction * setback;
+            snowTracks.Add(center, direction, length, width, snowBurial, foot);
+        }
+
+        private void ClearSnowTracks()
+        {
+            snowTracks?.Dispose();
+            snowTracks = null;
         }
 
         private void UpdateRoadPuddles(float dt)
@@ -156,6 +232,9 @@ namespace KeepDriving
             originalTreeWind = Shader.GetGlobalVector(TreeWind);
             originalTreeTurbulence = Shader.GetGlobalFloat(TreeTurbulence);
             originalRoadWetness = Shader.GetGlobalFloat(RoadWetness);
+            originalSnowCoverage = Shader.GetGlobalFloat(SnowCoverage);
+            snowCoverage = 0f;
+            snowBurial = 0f;
             originalRoadPuddles = Shader.GetGlobalFloat(RoadPuddles);
             puddleLevel = 0f;
             splashTimer = 0f;
@@ -234,6 +313,90 @@ namespace KeepDriving
             renderer.lengthScale = 1.6f;
             rainMaterial = new Material(rainShader);
             renderer.sharedMaterial = rainMaterial;
+        }
+
+        private void CreateSnow()
+        {
+            var emitter = new GameObject("Weather snow");
+            emitter.transform.SetParent(transform, false);
+            snow = emitter.AddComponent<ParticleSystem>();
+            snow.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = snow.main;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3f, 5f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(.035f, .105f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(.83f, .9f, .96f, .48f), new Color(1f, 1f, 1f, .92f));
+            main.maxParticles = 3600;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+
+            var shape = snow.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(24f, 3f, 24f);
+
+            var velocity = snow.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.y = new ParticleSystem.MinMaxCurve(-2.3f, -1.1f);
+
+            var flutter = snow.noise;
+            flutter.enabled = true;
+            flutter.strength = .6f;
+            flutter.frequency = .55f;
+            flutter.scrollSpeed = .45f;
+
+            var renderer = emitter.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = rainMaterial;
+        }
+
+        private void UpdateSnow(Vector3 cameraPosition, Vector3 wind, bool underCover, bool cameraMoved)
+        {
+            float intensity = Mathf.Clamp01(snowIntensity);
+            if (!snow)
+            {
+                if (underCover || intensity <= 0f || !rainMaterial)
+                {
+                    return;
+                }
+
+                CreateSnow();
+            }
+
+            if (underCover)
+            {
+                if (snow.isPlaying || snow.particleCount > 0)
+                {
+                    snow.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+
+                return;
+            }
+
+            if (cameraMoved)
+            {
+                snow.Clear(false);
+            }
+
+            Vector3 drift = wind * .22f;
+            snow.transform.position = cameraPosition + Vector3.up * 4.5f - drift * 2.5f;
+            var velocity = snow.velocityOverLifetime;
+            velocity.x = new ParticleSystem.MinMaxCurve(drift.x - .5f, drift.x + .5f);
+            velocity.z = new ParticleSystem.MinMaxCurve(drift.z - .5f, drift.z + .5f);
+            var emission = snow.emission;
+            emission.rateOverTime = intensity * Mathf.Lerp(85f, 880f, intensity);
+
+            if (intensity > 0f && !snow.isPlaying)
+            {
+                snow.Play(false);
+            }
+            else if (intensity <= 0f && snow.isPlaying)
+            {
+                snow.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+            }
         }
 
         private void CreateSplashes()
@@ -386,7 +549,7 @@ namespace KeepDriving
             return offset.sqrMagnitude < fill;
         }
 
-        private void UpdateRain(Vector3 wind, float dt)
+        private void UpdatePrecipitation(Vector3 wind, Vector3 snowWind, float dt)
         {
             Vector3 cameraPosition = view.transform.position;
             if (Time.time >= nextShelterCheck)
@@ -397,9 +560,11 @@ namespace KeepDriving
             }
 
             bool underCover = sheltered || (driver && driver.IsInTruckCab);
+            bool cameraMoved = (cameraPosition - lastCameraPosition).sqrMagnitude > 40f * 40f;
+            UpdateSnow(cameraPosition, snowWind, underCover, cameraMoved);
             if (rain)
             {
-                if ((cameraPosition - lastCameraPosition).sqrMagnitude > 40f * 40f)
+                if (cameraMoved)
                 {
                     rain.Clear(false);
                     if (splashes)
@@ -507,6 +672,8 @@ namespace KeepDriving
             Shader.SetGlobalVector(TreeWind, originalTreeWind);
             Shader.SetGlobalFloat(TreeTurbulence, originalTreeTurbulence);
             Shader.SetGlobalFloat(RoadWetness, originalRoadWetness);
+            Shader.SetGlobalFloat(SnowCoverage, originalSnowCoverage);
+            ClearSnowTracks();
             Shader.SetGlobalFloat(RoadPuddles, originalRoadPuddles);
             if (splashes)
             {
@@ -524,6 +691,13 @@ namespace KeepDriving
             }
 
             rain = null;
+            if (snow)
+            {
+                snow.gameObject.SetActive(false);
+                Destroy(snow.gameObject);
+            }
+
+            snow = null;
             Destroy(rainMaterial);
             Destroy(sky);
             sky = null;
