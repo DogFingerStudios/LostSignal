@@ -978,6 +978,7 @@ GameObject:
   - component: {fileID: 2055955581}
   - component: {fileID: 2055955582}
   - component: {fileID: 2055955585}
+  - component: {fileID: 2055955586}
   m_Layer: 0
   m_Name: Player Capsule (1.8m)
   m_TagString: Untagged
@@ -1125,6 +1126,21 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 5cb5fe43bdf748744a0458fdffed8e70, type: 3}
   - {fileID: 8300000, guid: 5ca9e0641870f9341a75bcbda5787159, type: 3}
   - {fileID: 8300000, guid: 843ca7d8bd153734daf10be927b430ad, type: 3}
+--- !u!114 &2055955586
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055955580}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a3c4218d6774531b58a0cee75d8c272, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.PlayerEntity
+  entityId: bubba
+  displayName: Bubba
+  controller: {fileID: 988729359}
 --- !u!1 &2100000001
 GameObject:
   m_ObjectHideFlags: 0
