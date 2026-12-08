@@ -38,6 +38,7 @@ namespace KeepDriving
             public string id;
             public string name;
             public string site_type;
+            public string entity_type;
             public float heading_deg;
         }
 
@@ -85,9 +86,11 @@ namespace KeepDriving
             public readonly string Name;
             public readonly float Heading;
             public readonly bool IsCabin;
+            public readonly string EntityType;
+            public readonly bool Carryable;
             public readonly IReadOnlyDictionary<string, Values> Settings;
 
-            public Point(Feature feature, IReadOnlyDictionary<string, Values> settings = null)
+            public Point(Feature feature, IReadOnlyDictionary<string, Values> settings = null, bool carryable = true)
             {
                 if (!HasMapPoint(feature))
                     throw new FormatException("Expected a Point in Yanorra grid meters within the world boundary.");
@@ -99,13 +102,15 @@ namespace KeepDriving
                 Name = feature.properties?.name;
                 Heading = feature.properties?.heading_deg ?? 0f;
                 IsCabin = feature.properties?.site_type == "Cabin";
+                EntityType = feature.properties?.entity_type;
+                Carryable = carryable;
                 Settings = settings ?? EmptySettings;
             }
 
             public Vector2Int Tile => new Vector2Int(TileIndex(East), TileIndex(North));
         }
 
-        private static Dictionary<string, Dictionary<string, Values>> ReadSettingsBySiteId(string json)
+        private static Dictionary<string, Dictionary<string, Values>> ReadSettingsById(string json, Dictionary<string, bool> carryableById = null)
         {
             var result = new Dictionary<string, Dictionary<string, Values>>(StringComparer.Ordinal);
             var collection = ReadJsonObject(json);
@@ -124,7 +129,22 @@ namespace KeepDriving
                     continue;
                 }
 
-                var settings = ReadSiteSettings(site);
+                if (carryableById != null)
+                {
+                    switch ((string)site.Element("carryable"))
+                    {
+                        case "true":
+                        case "1":
+                            carryableById[id] = true;
+                            break;
+                        case "false":
+                        case "0":
+                            carryableById[id] = false;
+                            break;
+                    }
+                }
+
+                var settings = ReadPlacementSettings(site);
                 if (settings != null)
                 {
                     result[id] = settings;
@@ -141,7 +161,7 @@ namespace KeepDriving
             return XElement.Load(reader);
         }
 
-        private static Dictionary<string, Values> ReadSiteSettings(XElement site)
+        private static Dictionary<string, Values> ReadPlacementSettings(XElement site)
         {
             var settings = site.Element("settings_json");
             string type = (string)settings?.Attribute("type");
@@ -178,7 +198,7 @@ namespace KeepDriving
             }
             catch (Exception error) when (error is XmlException || error is FormatException)
             {
-                Debug.LogWarning($"Invalid settings_json for site '{(string)site.Element("name")}' ({(string)site.Element("id")}). Using default site settings. {error.Message}");
+                Debug.LogWarning($"Invalid settings_json for map placement '{(string)site.Element("name")}' ({(string)site.Element("id")}). Using default settings. {error.Message}");
                 return null;
             }
         }
@@ -235,11 +255,45 @@ namespace KeepDriving
             return new Point(features[0]);
         }
 
+        public static List<Point> ReadEntities(TextAsset asset)
+        {
+            var points = new List<Point>();
+            if (!asset)
+            {
+                return points;
+            }
+
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var carryableById = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var settingsById = ReadSettingsById(asset.text, carryableById);
+            foreach (var feature in ReadFeatures(asset))
+            {
+                string type = feature?.properties?.entity_type;
+                if (type is not ("Battery" or "WorkTruck1"))
+                {
+                    Debug.LogWarning($"Skipping unsupported entity type '{type}' in {asset.name}.");
+                    continue;
+                }
+
+                string id = feature.properties.id;
+                if (!HasMapPoint(feature) || string.IsNullOrWhiteSpace(id) || !ids.Add(id))
+                {
+                    Debug.LogWarning($"Skipping {type} entity '{id}' in {asset.name}. It needs a valid point and a unique ID.");
+                    continue;
+                }
+
+                bool carryable = carryableById.TryGetValue(id, out bool authoredValue) ? authoredValue : type == "Battery";
+                points.Add(CreatePlacementPoint(feature, settingsById, carryable));
+            }
+
+            return points;
+        }
+
         public static List<Point> ReadWorkTruckSites(TextAsset asset)
         {
             var points = new List<Point>();
             var features = ReadFeatures(asset);
-            var settingsById = ReadSettingsBySiteId(asset.text);
+            var settingsById = ReadSettingsById(asset.text);
             foreach (var feature in features)
             {
                 if (feature?.properties?.site_type != "WorkTruck") continue;
@@ -249,7 +303,7 @@ namespace KeepDriving
                     Debug.LogWarning($"Skipping WorkTruck site '{label}' in {asset.name}. It needs a point within the Yanorra grid.");
                     continue;
                 }
-                points.Add(CreateSitePoint(feature, settingsById));
+                points.Add(CreatePlacementPoint(feature, settingsById));
             }
             return points;
         }
@@ -259,7 +313,7 @@ namespace KeepDriving
             var result = new Dictionary<Vector2Int, List<Point>>();
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var features = ReadFeatures(asset);
-            var settingsById = ReadSettingsBySiteId(asset.text);
+            var settingsById = ReadSettingsById(asset.text);
             foreach (var feature in features)
             {
                 if (feature?.properties?.site_type is not ("Horizon Chain node" or "Cabin"))
@@ -267,7 +321,7 @@ namespace KeepDriving
                     continue;
                 }
 
-                var point = CreateSitePoint(feature, settingsById);
+                var point = CreatePlacementPoint(feature, settingsById);
                 if (string.IsNullOrWhiteSpace(point.Id) || string.IsNullOrWhiteSpace(point.Name) || !ids.Add(point.Id))
                     throw new FormatException("Each Horizon Chain node and cabin needs a unique id and a name.");
                 if (!result.TryGetValue(point.Tile, out var points))
@@ -277,15 +331,15 @@ namespace KeepDriving
             return result;
         }
 
-        private static Point CreateSitePoint(Feature feature, Dictionary<string, Dictionary<string, Values>> settingsById)
+        private static Point CreatePlacementPoint(Feature feature, Dictionary<string, Dictionary<string, Values>> settingsById, bool carryable = true)
         {
             string id = feature.properties.id;
             if (id != null && settingsById.TryGetValue(id, out var settings))
             {
-                return new Point(feature, settings);
+                return new Point(feature, settings, carryable);
             }
 
-            return new Point(feature);
+            return new Point(feature, carryable: carryable);
         }
 
         internal sealed class Elevation

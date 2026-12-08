@@ -10,10 +10,10 @@ namespace KeepDriving
         [SerializeField] private LoadingScreen loadingScreen;
 
         public CharacterController player;
-        [SerializeField] private BatteryItemEntity starterBattery;
+        [SerializeField] private BatteryItemEntity batteryPrefab;
         private PlayerEntity inventoryOwner;
         private readonly InventoryPanel inventoryPanel = new();
-        private bool starterBatteryPlaced;
+        private readonly List<YanorraMap.Point> pendingBatteries = new();
         private PlayerFootsteps footsteps;
         public Renderer playerVisual;
         [SerializeField] GameObject walkingCharacterPrefab;
@@ -163,10 +163,23 @@ namespace KeepDriving
                         bool ready = terrainStream.GetVehicleSpawn(site, out var position);
                         var truck = SpawnWorkTruck(position, Quaternion.Euler(0f, site.Heading, 0f));
                         truck.Site = site;
+                        if (truck.Body.TryGetComponent(out WorkTruckItemEntity entity))
+                        {
+                            entity.ApplyPlacement(site);
+                        }
                         truck.WaitingForTerrain = !ready;
                         if (ready) PlaceTruckOnGround(truck, position, truck.Body.rotation);
                     }
                 }
+                if (batteryPrefab)
+                {
+                    pendingBatteries.AddRange(terrainStream.BatteryEntities);
+                }
+                else if (terrainStream.BatteryEntities.Count > 0)
+                {
+                    Debug.LogError("Assign the Battery prefab on the Prototype Controller.", this);
+                }
+
                 yaw = terrainStream.SpawnHeading;
                 player.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 PlacePlayerAtSpawn();
@@ -322,7 +335,7 @@ namespace KeepDriving
                 loadingScreen.ShowProgress(waitingForTerrain, terrainStream ? terrainStream.InitialTilesLoaded : 0,
                     terrainStream ? terrainStream.InitialTilesRequired : 0);
             if (waitingForTerrain) return;
-            PlaceStarterBattery();
+            PlaceMapBatteries();
             var keys = Keyboard.current;
             if (inventoryPanel.IsOpen)
             {
@@ -1278,19 +1291,19 @@ namespace KeepDriving
             if (generatedTyreSkid) Destroy(generatedTyreSkid);
         }
 
-        private void PlaceStarterBattery()
+        private void PlaceMapBatteries()
         {
-            if (starterBatteryPlaced || !starterBattery || !inventoryOwner)
+            for (int index = pendingBatteries.Count - 1; index >= 0; index--)
             {
-                return;
-            }
+                var point = pendingBatteries[index];
+                if (!terrainStream.GetEntitySpawn(point, .14f, out Vector3 position))
+                {
+                    continue;
+                }
 
-            Vector3 target = player.transform.position + player.transform.forward * 2f + player.transform.right * .8f;
-            if (GroundAt(target, out RaycastHit hit))
-            {
-                BatteryItemEntity battery = Instantiate(starterBattery, hit.point + Vector3.up * .14f, player.transform.rotation);
-                battery.SetInstanceId("spawn-spare-battery");
-                starterBatteryPlaced = true;
+                BatteryItemEntity battery = Instantiate(batteryPrefab, position, Quaternion.Euler(0f, point.Heading, 0f));
+                battery.ApplyPlacement(point);
+                pendingBatteries.RemoveAt(index);
             }
         }
 
@@ -1301,7 +1314,7 @@ namespace KeepDriving
             foreach (ItemEntity item in FindObjectsByType<ItemEntity>(FindObjectsSortMode.None))
             {
                 float distanceSquared = (item.transform.position - inventoryOwner.WorldPosition).sqrMagnitude;
-                if (item.isActiveAndEnabled && !item.Owner && item.Definition && distanceSquared < nearestSquared)
+                if (item.isActiveAndEnabled && item.CanCarry && !item.Owner && item.Definition && distanceSquared < nearestSquared)
                 {
                     nearest = item;
                     nearestSquared = distanceSquared;

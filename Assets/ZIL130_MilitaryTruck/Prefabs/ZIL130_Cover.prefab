@@ -1225,6 +1225,7 @@ GameObject:
   - component: {fileID: 245214891}
   - component: {fileID: 245214892}
   - component: {fileID: 245214893}
+  - component: {fileID: 245214897}
   m_Layer: 0
   m_Name: ZIL130_Cover
   m_TagString: Untagged
@@ -1468,3 +1469,18 @@ MonoBehaviour:
   lowSpeedImpactClip: {fileID: 8300000, guid: 5d45cc4cc33204421b3e89ba67874525, type: 3}
   metalCrunchClip: {fileID: 8300000, guid: ad45d1eed2449498eaf6bd6e2d15f273, type: 3}
   hardImpactClip: {fileID: 8300000, guid: bd3ef686a6de34519b2dbcd9fb751bea, type: 3}
+--- !u!114 &245214897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7591319092751514162}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1f1965dcedd4da0b3182b0412afa973, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.WorkTruckItemEntity
+  entityId:
+  displayName: Work Truck
+  definition: {fileID: 0}

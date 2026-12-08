@@ -19,6 +19,7 @@ namespace KeepDriving
     {
         [SerializeField] private TextAsset spawnGeoJson;
         [SerializeField] private TextAsset sitesGeoJson;
+        [SerializeField] private TextAsset entitiesGeoJson;
         [SerializeField] private TextAsset siteClearingsGeoJson;
         private WoodlandBiomes _siteClearings;
         [SerializeField] private TextAsset elevation;
@@ -97,6 +98,7 @@ namespace KeepDriving
         private YanorraMap.Elevation _elevation;
         private Dictionary<Vector2Int, List<YanorraMap.Point>> _sites;
         private List<YanorraMap.Point> _workTruckSites;
+        private List<YanorraMap.Point> _batteryEntities;
         private float[,] _sourceHeights;
         private float _datumOffset, _baseY, _heightRange, _sourceHeightSize;
         private GameObject _sitesRoot;
@@ -161,6 +163,7 @@ namespace KeepDriving
         public int InitialTilesRequired { get; private set; }
         public float SpawnHeading => _spawn.Heading;
         internal IReadOnlyList<YanorraMap.Point> WorkTruckSites => _workTruckSites;
+        internal IReadOnlyList<YanorraMap.Point> BatteryEntities => _batteryEntities;
         public float RecoveryHeight => _baseY - 20f;
 
         private void Awake()
@@ -179,7 +182,11 @@ namespace KeepDriving
 
                 _spawn = YanorraMap.ReadSpawn(spawnGeoJson);
                 _sites = YanorraMap.ReadSites(sitesGeoJson);
-                _workTruckSites = YanorraMap.ReadWorkTruckSites(sitesGeoJson);
+                var entities = YanorraMap.ReadEntities(entitiesGeoJson);
+                _workTruckSites = entitiesGeoJson
+                    ? entities.FindAll(point => point.EntityType == "WorkTruck1")
+                    : YanorraMap.ReadWorkTruckSites(sitesGeoJson);
+                _batteryEntities = entities.FindAll(point => point.EntityType == "Battery");
                 foreach (var points in _sites.Values)
                 foreach (var point in points)
                 {
@@ -258,18 +265,32 @@ namespace KeepDriving
         // terrain height once the stream installs that tile.
         internal bool GetVehicleSpawn(YanorraMap.Point point, out Vector3 position)
         {
+            if (GetEntitySpawn(point, .75f, out position))
+            {
+                return true;
+            }
+
+            Vector2Int key = point.Tile;
+            position = _origin + TileOffset(key - _originTile);
+            position += new Vector3((float)(point.East - key.x * TileSize),
+                SampleGround(point.East, point.North) - _origin.y + .75f,
+                (float)(point.North - key.y * TileSize));
+            return false;
+        }
+
+        internal bool GetEntitySpawn(YanorraMap.Point point, float heightOffset, out Vector3 position)
+        {
             Vector2Int key = point.Tile;
             float x = (float)(point.East - key.x * TileSize);
             float z = (float)(point.North - key.y * TileSize);
             if (_tiles.TryGetValue(key, out var terrain))
             {
                 float height = terrain.terrainData.GetInterpolatedHeight(x / TileSize, z / TileSize);
-                position = terrain.GetPosition() + new Vector3(x, height + .75f, z);
+                position = terrain.GetPosition() + new Vector3(x, height + heightOffset, z);
                 return true;
             }
 
-            position = _origin + TileOffset(key - _originTile);
-            position += new Vector3(x, SampleGround(point.East, point.North) - _origin.y + .75f, z);
+            position = default;
             return false;
         }
 

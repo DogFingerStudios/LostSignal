@@ -1,0 +1,11 @@
+{
+"type": "FeatureCollection",
+"name": "entities",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:EPSG::32631" } },
+"xy_coordinate_resolution": 1e-08,
+"features": [
+{ "type": "Feature", "properties": { "id": "{9f08d23e-e679-4e37-aa29-d17b849607c3}", "name": "Work Truck", "entity_type": "WorkTruck1", "heading_deg": 190.0, "notes": null, "settings_json": null, "carryable": false }, "geometry": { "type": "Point", "coordinates": [ 76809.12418012, 106681.3966615 ] } },
+{ "type": "Feature", "properties": { "id": "{1a3631b3-0278-42a7-9e2b-8842eda12f86}", "name": "Work Truck", "entity_type": "WorkTruck1", "heading_deg": 100.0, "notes": null, "settings_json": null, "carryable": false }, "geometry": { "type": "Point", "coordinates": [ 74326.86989172, 101185.93252572 ] } },
+{ "type": "Feature", "properties": { "id": "{a601992d-c1f7-458e-876c-fcfae2d0bcac}", "name": "Spare Battery", "entity_type": "Battery", "heading_deg": 0.0, "notes": null, "settings_json": { "startingChargePercent": 100 }, "carryable": true }, "geometry": { "type": "Point", "coordinates": [ 74359.88507709, 101207.20285773 ] } }
+]
+}

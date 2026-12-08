@@ -52,17 +52,25 @@ With project macros enabled, saving edits to Spawn Point, Sites, or Site
 clearings refreshes the corresponding spawn_point.geojson, sites.geojson,
 or site_clearings.geojson beside the project.
 
-## Placing the work truck
+## Placing entities
 
-Under **Sites → Sites**, add a point with **site_type** set to **WorkTruck**.
-Place it where the center of the truck should be and set **heading_deg** for
-the direction it should face. Unity spawns one drivable truck per valid
-WorkTruck point. Unity keeps terrain trees and generated vegetation
-at least 6 m from every WorkTruck marker, including across tile boundaries.
+Under the **Entities** layer, add a point and set **entity_type** to **Battery**
+or **WorkTruck1**. The point supplies the position, and **heading_deg**
+sets the direction clockwise from north. QGIS assigns the point a stable ID.
 
-Save the site and verify the updated sites.geojson is in Assets/MapData.
-The project macro copies the export there when enabled. Maps without a
-WorkTruck marker have no drivable truck.
+**Carryable** controls whether Bubba can pick up an entity. Batteries default
+to carryable and can be unchecked to keep them in place. WorkTruck1 stays
+drivable and cannot be picked up, even if the box is checked.
+
+The optional `settings_json` text field uses the same JSON format as Sites.
+Battery supports `{"startingChargePercent": 35}` with a value from 0 to 100.
+A blank field uses the prefab's initial charge. WorkTruck1 currently has no
+type-specific settings.
+
+With project macros enabled, saving **Entities** refreshes `entities.geojson`
+beside the map and in `Assets/MapData`. Use **Entities** to move or add trucks.
+Legacy WorkTruck records in Sites are retained for compatibility with older
+scenes. KeepDriving uses the Entities export for both trucks and batteries.
 
 ## Drawing water
 

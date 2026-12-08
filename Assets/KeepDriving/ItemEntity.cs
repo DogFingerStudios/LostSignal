@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace KeepDriving
@@ -11,9 +12,20 @@ namespace KeepDriving
             ? instanceId ??= System.Guid.NewGuid().ToString("N")
             : base.EntityId;
 
-        internal void SetInstanceId(string id)
+        private bool carryable = true;
+        public virtual bool CanCarry => carryable;
+        internal IReadOnlyDictionary<string, YanorraMap.Values> Settings { get; private set; }
+            = new Dictionary<string, YanorraMap.Values>();
+
+        internal virtual void ApplyPlacement(YanorraMap.Point point)
         {
-            instanceId = id;
+            instanceId = point.Id;
+            carryable = point.Carryable;
+            Settings = point.Settings;
+            if (!string.IsNullOrWhiteSpace(point.Name))
+            {
+                gameObject.name = point.Name;
+            }
         }
 
         public ItemDefinition Definition => definition;

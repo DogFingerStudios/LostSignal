@@ -13,7 +13,7 @@ namespace KeepDriving
 
         internal bool TryPickUp(ItemEntity item)
         {
-            if (!item || item.Owner || !item.Definition)
+            if (!item || !item.CanCarry || item.Owner || !item.Definition)
             {
                 return false;
             }

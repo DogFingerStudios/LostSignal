@@ -561,6 +561,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.TerrainStream
   spawnGeoJson: {fileID: -5361536558798434828, guid: 0829502dd275f2847853089d51f088e5, type: 3}
   sitesGeoJson: {fileID: -5361536558798434828, guid: 98333611695de0c46a0d51f7db92a818, type: 3}
+  entitiesGeoJson: {fileID: -5361536558798434828, guid: 7e675d2033f04b9990978f7f738a86b6, type: 3}
   siteClearingsGeoJson: {fileID: -5361536558798434828, guid: a729897e19874dbf8a13f3ee120e09a8, type: 3}
   elevation: {fileID: 4900000, guid: 40131b6c087b97148b0737afeb9eb347, type: 3}
   elevationControlPoints: {fileID: -5361536558798434828, guid: 4e32195941e441e7942981b74696598d, type: 3}
@@ -679,7 +680,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc46403d60cc7cd478abc18c49dd6dd9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.PrototypeController
-  starterBattery: {fileID: 11400000, guid: 9b9f30a536034e0e9350bfbff4b06c33, type: 3}
+  batteryPrefab: {fileID: 11400000, guid: 9b9f30a536034e0e9350bfbff4b06c33, type: 3}
   terrainStream: {fileID: 919439685}
   loadingScreen: {fileID: 2100000027}
   player: {fileID: 2055955582}

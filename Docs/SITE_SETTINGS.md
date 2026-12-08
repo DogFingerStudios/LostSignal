@@ -13,7 +13,7 @@ Use the exact values below in `site_type`.
 |---|---|---|
 | `Horizon Chain node` | A Horizon Chain node. Supply a unique `id` and a `name`. | `startingChargePercent` |
 | `Cabin` | A cabin. Supply a unique `id` and a `name`. | None yet. |
-| `WorkTruck` | A drivable work truck. Set its direction with the existing `heading_deg` field. | None yet. |
+| `WorkTruck` | Legacy truck placement. Author new trucks as `WorkTruck1` in the Entities layer. | None. |
 
 ## Horizon Chain node
 
