@@ -10,7 +10,7 @@ namespace KeepDriving
         [SerializeField] private string entityId;
         [SerializeField] private string displayName;
 
-        public string EntityId => entityId;
+        public virtual string EntityId => entityId;
         public string DisplayName => displayName;
     }
 }

@@ -1,0 +1,109 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &100000
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 400000}
+  - component: {fileID: 3300000}
+  - component: {fileID: 2300000}
+  - component: {fileID: 11400000}
+  m_Layer: 0
+  m_Name: Spare Battery
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &400000
+Transform:
+  m_GameObject: {fileID: 100000}
+  serializedVersion: 2
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalScale: {x: 0.36, y: 0.25, z: 0.23}
+  m_Children:
+  - {fileID: 400001}
+  - {fileID: 400002}
+  m_Father: {fileID: 0}
+--- !u!33 &3300000
+MeshFilter:
+  m_GameObject: {fileID: 100000}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &2300000
+MeshRenderer:
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_Materials:
+  - {fileID: 2100000, guid: 753a2a2e38145964fa8c9d45bd9fc9b3, type: 2}
+--- !u!114 &11400000
+MonoBehaviour:
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 2ee9357b197349bdb127fe881d72ae24, type: 3}
+  entityId:
+  displayName: Spare Battery
+  definition: {fileID: 11400000, guid: 141cc71ab355427097a14fd5a4e0ddad, type: 2}
+  chargeFraction: 1
+--- !u!1 &100001
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 400001}
+  - component: {fileID: 3300001}
+  - component: {fileID: 2300001}
+  m_Layer: 0
+  m_Name: Battery Terminal 1
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &400001
+Transform:
+  m_GameObject: {fileID: 100001}
+  serializedVersion: 2
+  m_LocalPosition: {x: -0.3, y: 0.54, z: 0}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalScale: {x: 0.16, y: 0.12, z: 0.25}
+  m_Children: []
+  m_Father: {fileID: 400000}
+--- !u!33 &3300001
+MeshFilter:
+  m_GameObject: {fileID: 100001}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &2300001
+MeshRenderer:
+  m_GameObject: {fileID: 100001}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+--- !u!1 &100002
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 400002}
+  - component: {fileID: 3300002}
+  - component: {fileID: 2300002}
+  m_Layer: 0
+  m_Name: Battery Terminal 2
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &400002
+Transform:
+  m_GameObject: {fileID: 100002}
+  serializedVersion: 2
+  m_LocalPosition: {x: 0.3, y: 0.54, z: 0}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalScale: {x: 0.16, y: 0.12, z: 0.25}
+  m_Children: []
+  m_Father: {fileID: 400000}
+--- !u!33 &3300002
+MeshFilter:
+  m_GameObject: {fileID: 100002}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &2300002
+MeshRenderer:
+  m_GameObject: {fileID: 100002}
+  m_Enabled: 1
+  m_Materials:
+  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}

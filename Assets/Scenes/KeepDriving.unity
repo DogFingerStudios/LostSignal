@@ -679,6 +679,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc46403d60cc7cd478abc18c49dd6dd9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.PrototypeController
+  starterBattery: {fileID: 11400000, guid: 9b9f30a536034e0e9350bfbff4b06c33, type: 3}
   terrainStream: {fileID: 919439685}
   loadingScreen: {fileID: 2100000027}
   player: {fileID: 2055955582}

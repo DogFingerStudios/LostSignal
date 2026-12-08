@@ -10,6 +10,10 @@ namespace KeepDriving
         [SerializeField] private LoadingScreen loadingScreen;
 
         public CharacterController player;
+        [SerializeField] private BatteryItemEntity starterBattery;
+        private PlayerEntity inventoryOwner;
+        private readonly InventoryPanel inventoryPanel = new();
+        private bool starterBatteryPlaced;
         private PlayerFootsteps footsteps;
         public Renderer playerVisual;
         [SerializeField] GameObject walkingCharacterPrefab;
@@ -141,6 +145,7 @@ namespace KeepDriving
         {
             treeTrunkMask = LayerMask.GetMask("Tree Trunks");
             footsteps = player.GetComponent<PlayerFootsteps>();
+            inventoryOwner = player.GetComponent<PlayerEntity>();
             if (terrainStream)
             {
                 worldMap = terrainStream.GetComponent<WorldMap>();
@@ -317,7 +322,18 @@ namespace KeepDriving
                 loadingScreen.ShowProgress(waitingForTerrain, terrainStream ? terrainStream.InitialTilesLoaded : 0,
                     terrainStream ? terrainStream.InitialTilesRequired : 0);
             if (waitingForTerrain) return;
+            PlaceStarterBattery();
             var keys = Keyboard.current;
+            if (inventoryPanel.IsOpen)
+            {
+                if (keys?.bKey.wasPressedThisFrame == true || keys?.escapeKey.wasPressedThisFrame == true)
+                {
+                    CloseInventory();
+                }
+
+                return;
+            }
+
             if (runtimeSettings?.IsOpen == true)
             {
                 if (keys?.escapeKey.wasPressedThisFrame == true) CloseRuntimeSettings();
@@ -389,6 +405,28 @@ namespace KeepDriving
                 if (horn && horn.isPlaying) horn.Stop();
                 UnlockCursor();
                 return;
+            }
+
+            if (inventoryOwner && keys?.bKey.wasPressedThisFrame == true)
+            {
+                inventoryPanel.Toggle();
+                if (horn && horn.isPlaying)
+                {
+                    horn.Stop();
+                }
+
+                if (footsteps)
+                {
+                    footsteps.Stop();
+                }
+
+                UnlockCursor();
+                return;
+            }
+
+            if (inventoryOwner && !driving && keys?.fKey.wasPressedThisFrame == true)
+            {
+                PickUpNearbyItem();
             }
 
             var mouse = Mouse.current;
@@ -1240,9 +1278,76 @@ namespace KeepDriving
             if (generatedTyreSkid) Destroy(generatedTyreSkid);
         }
 
+        private void PlaceStarterBattery()
+        {
+            if (starterBatteryPlaced || !starterBattery || !inventoryOwner)
+            {
+                return;
+            }
+
+            Vector3 target = player.transform.position + player.transform.forward * 2f + player.transform.right * .8f;
+            if (GroundAt(target, out RaycastHit hit))
+            {
+                BatteryItemEntity battery = Instantiate(starterBattery, hit.point + Vector3.up * .14f, player.transform.rotation);
+                battery.SetInstanceId("spawn-spare-battery");
+                starterBatteryPlaced = true;
+            }
+        }
+
+        private void PickUpNearbyItem()
+        {
+            float nearestSquared = 2.75f * 2.75f;
+            ItemEntity nearest = null;
+            foreach (ItemEntity item in FindObjectsByType<ItemEntity>(FindObjectsSortMode.None))
+            {
+                float distanceSquared = (item.transform.position - inventoryOwner.WorldPosition).sqrMagnitude;
+                if (item.isActiveAndEnabled && !item.Owner && item.Definition && distanceSquared < nearestSquared)
+                {
+                    nearest = item;
+                    nearestSquared = distanceSquared;
+                }
+            }
+
+            if (nearest)
+            {
+                inventoryOwner.TryPickUp(nearest);
+            }
+        }
+
+        private bool DropInventoryItem(int slot)
+        {
+            if (!inventoryOwner || driving)
+            {
+                return false;
+            }
+
+            Vector3 target = player.transform.position + player.transform.forward * 1.35f;
+            if (!GroundAt(target, out RaycastHit hit))
+            {
+                return false;
+            }
+
+            return inventoryOwner.TryDrop(slot, hit.point + Vector3.up * .14f, player.transform.rotation);
+        }
+
+        private void CloseInventory()
+        {
+            if (inventoryPanel.IsOpen)
+            {
+                inventoryPanel.Toggle();
+                LockCursor();
+            }
+        }
+
         void OnGUI()
         {
             if (WaitingForTerrain) return;
+
+            if (inventoryPanel.IsOpen && inventoryOwner)
+            {
+                inventoryPanel.Draw(inventoryOwner, DropInventoryItem, CloseInventory);
+                return;
+            }
 
             if (fieldPager?.IsOpen == true)
             {
@@ -1267,8 +1372,8 @@ namespace KeepDriving
             }
 
             GUI.Box(new Rect(16, 16, 650, 80), driving
-                ? "DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Esc pause\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom"
-                : "WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Esc pause\nI field receiver   ·   P pager   ·   M world map   ·   = / - minimap zoom");
+                ? "DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   = / - minimap"
+                : "WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   F pick up   ·   = / - minimap");
 
             if (driving)
             {
@@ -1312,6 +1417,6 @@ namespace KeepDriving
 
         bool WaitingForTerrain => terrainStream != null && terrainStream.HasSource && !terrainStream.InitialWindowReady;
         bool ModalOpen => runtimeSettings?.IsOpen == true || OtherModalOpen;
-        bool OtherModalOpen => fieldPager?.IsOpen == true || (worldMap && worldMap.IsOpen) || fieldReceiver?.IsOpen == true || terminalScreen?.IsOpen == true;
+        bool OtherModalOpen => inventoryPanel.IsOpen || fieldPager?.IsOpen == true || (worldMap && worldMap.IsOpen) || fieldReceiver?.IsOpen == true || terminalScreen?.IsOpen == true;
     }
 }
