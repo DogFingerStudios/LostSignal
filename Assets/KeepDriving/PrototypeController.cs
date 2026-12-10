@@ -336,6 +336,7 @@ namespace KeepDriving
                     terrainStream ? terrainStream.InitialTilesRequired : 0);
             if (waitingForTerrain) return;
             PlaceMapBatteries();
+            
             var keys = Keyboard.current;
             if (inventoryPanel.IsOpen)
             {

@@ -41,6 +41,9 @@ namespace KeepDriving
         [SerializeField] private Shader skyShader;
         [SerializeField] private Shader rainShader;
         [SerializeField] private AudioMixerGroup audioOutput;
+        [SerializeField] private AudioClip softRainClip;
+        [SerializeField] private AudioClip mediumRainClip;
+        [SerializeField] private AudioClip hardRainClip;
         [SerializeField] private LayerMask shelterLayers = Physics.DefaultRaycastLayers;
 
         private static readonly int CloudCover = Shader.PropertyToID("_CloudCover");
@@ -60,8 +63,11 @@ namespace KeepDriving
         private Vector4 originalTreeWind;
         private float originalTreeTurbulence, originalRoadWetness, originalRoadPuddles;
         private ParticleSystem rain, snow, splashes;
-        private AudioSource rainAudio, windAudio;
-        private AudioLowPassFilter rainFilter;
+        private static readonly float[] RainAudioLevels = { .2f, .5f, 1f };
+        private readonly AudioSource[] rainLayers = new AudioSource[RainAudioLevels.Length];
+        private readonly AudioLowPassFilter[] rainFilters = new AudioLowPassFilter[RainAudioLevels.Length];
+        private AudioClip generatedRainClip;
+        private AudioSource windAudio;
         private float cloudCover, precipitationBlend, windSpeed, nextShelterCheck, nextGrassUpdate;
         private float ActiveRainIntensity => precipitationBlend * Mathf.Clamp01(rainIntensity);
         private float wetness, puddleLevel, splashTimer;
@@ -254,9 +260,19 @@ namespace KeepDriving
                 CreateSplashes();
             }
 
-            rainAudio = CreateAmbience("Rain ambience", true);
-            windAudio = CreateAmbience("Wind ambience", false);
-            rainFilter = rainAudio.gameObject.AddComponent<AudioLowPassFilter>();
+            if (softRainClip || mediumRainClip || hardRainClip)
+            {
+                CreateRainLayer(0, "Soft rain", softRainClip);
+                CreateRainLayer(1, "Medium rain", mediumRainClip);
+                CreateRainLayer(2, "Hard rain", hardRainClip);
+            }
+            else
+            {
+                generatedRainClip = GenerateAmbience("Rain ambience", true);
+                CreateRainLayer(1, "Rain ambience", generatedRainClip);
+            }
+
+            windAudio = CreateAmbienceSource("Wind ambience", GenerateAmbience("Wind ambience", false));
             started = true;
         }
 
@@ -599,14 +615,85 @@ namespace KeepDriving
             UpdateSplashes(cameraPosition, underCover, dt);
             lastCameraPosition = cameraPosition;
             float audioBlend = 1f - Mathf.Exp(-6f * dt);
-            rainAudio.volume = Mathf.Lerp(rainAudio.volume,
-                audioVolume * ActiveRainIntensity * (underCover ? .48f : 1f), audioBlend);
+            UpdateRainAudio(ActiveRainIntensity, audioBlend, underCover);
             windAudio.volume = Mathf.Lerp(windAudio.volume,
                 audioVolume * FoliageWind * (underCover ? .2f : .58f), audioBlend);
-            rainFilter.cutoffFrequency = underCover ? 850f : 22000f;
         }
 
-        private AudioSource CreateAmbience(string objectName, bool precipitation)
+        private void UpdateRainAudio(float intensity, float blend, bool underCover)
+        {
+            int lower = -1, upper = -1;
+            for (int index = 0; index < rainLayers.Length; index++)
+            {
+                if (!rainLayers[index])
+                {
+                    continue;
+                }
+
+                if (RainAudioLevels[index] <= intensity)
+                {
+                    lower = index;
+                }
+
+                if (upper < 0 && RainAudioLevels[index] >= intensity)
+                {
+                    upper = index;
+                }
+            }
+
+            if (lower < 0)
+            {
+                lower = upper;
+            }
+
+            if (upper < 0)
+            {
+                upper = lower;
+            }
+
+            float mix = 0f;
+            if (lower >= 0 && upper != lower)
+            {
+                mix = Mathf.InverseLerp(RainAudioLevels[lower], RainAudioLevels[upper], intensity);
+            }
+
+            float volume = audioVolume * intensity * (underCover ? .48f : 1f);
+            for (int index = 0; index < rainLayers.Length; index++)
+            {
+                AudioSource source = rainLayers[index];
+                if (!source)
+                {
+                    continue;
+                }
+
+                float weight = 0f;
+                if (index == lower)
+                {
+                    weight = 1f - mix;
+                }
+                else if (index == upper)
+                {
+                    weight = mix;
+                }
+
+                source.volume = Mathf.Lerp(source.volume, volume * weight, blend);
+                rainFilters[index].cutoffFrequency = underCover ? 850f : 22000f;
+            }
+        }
+
+        private void CreateRainLayer(int index, string objectName, AudioClip clip)
+        {
+            if (!clip)
+            {
+                return;
+            }
+
+            AudioSource source = CreateAmbienceSource(objectName, clip);
+            rainLayers[index] = source;
+            rainFilters[index] = source.gameObject.AddComponent<AudioLowPassFilter>();
+        }
+
+        private AudioSource CreateAmbienceSource(string objectName, AudioClip clip)
         {
             var audioObject = new GameObject(objectName);
             audioObject.transform.SetParent(transform, false);
@@ -615,7 +702,13 @@ namespace KeepDriving
             source.loop = true;
             source.volume = 0f;
             source.outputAudioMixerGroup = audioOutput;
+            source.clip = clip;
+            source.Play();
+            return source;
+        }
 
+        private static AudioClip GenerateAmbience(string clipName, bool precipitation)
+        {
             // Filter two passes of the same noise so the filter state wraps at the loop boundary.
             const int sampleRate = 24000;
             var samples = new float[sampleRate * 3];
@@ -632,10 +725,9 @@ namespace KeepDriving
                 }
             }
 
-            source.clip = AudioClip.Create(objectName, samples.Length, 1, sampleRate, false);
-            source.clip.SetData(samples, 0);
-            source.Play();
-            return source;
+            var clip = AudioClip.Create(clipName, samples.Length, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         private void OnDisable()
@@ -702,8 +794,21 @@ namespace KeepDriving
             Destroy(sky);
             sky = null;
             rainMaterial = null;
-            StopAmbience(rainAudio);
-            StopAmbience(windAudio);
+            for (int index = 0; index < rainLayers.Length; index++)
+            {
+                StopAmbience(rainLayers[index]);
+                rainLayers[index] = null;
+                rainFilters[index] = null;
+            }
+
+            Destroy(generatedRainClip);
+            generatedRainClip = null;
+            if (windAudio)
+            {
+                Destroy(windAudio.clip);
+                StopAmbience(windAudio);
+                windAudio = null;
+            }
         }
 
         private static void StopAmbience(AudioSource source)
@@ -711,7 +816,6 @@ namespace KeepDriving
             if (source)
             {
                 source.Stop();
-                Destroy(source.clip);
                 Destroy(source.gameObject);
             }
         }

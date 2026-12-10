@@ -95,6 +95,10 @@ emission.rateOverTime = underCover ? 0f : 1.15f * intensity * Mathf.Lerp(550f, 5
 
 `main.maxParticles` in `CreateRain()` caps how many drops can be alive at once. If that cap limits the extra rain near **1**, raise it from `5200` to `6000` to leave room for the example increase. More live particles can cost more to render. No QGIS rebake is needed. [Live particle cap](../Assets/KeepDriving/WeatherController.cs#L195)
 
+## Rain audio
+
+Assign loopable clips to **Soft Rain Clip**, **Medium Rain Clip**, and **Hard Rain Clip** on **WeatherController**. The active rain intensity crossfades between their reference levels of **0.2**, **0.5**, and **1.0**. Blank slots are skipped, and leaving all three blank uses the generated rain loop. All rain clips use the Master Audio Mixer’s **SFX** group and are muffled under a roof or in the truck cab.
+
 ## Snow intensity
 
 In the KeepDriving scene, select **WeatherController** and adjust **Snow Intensity** from **0** to **1**. It defaults to **0** and can be changed during Play mode. Snow is independent of **Rain Intensity** and the weather preset. To get heavy rain and snow together, select **Rain** and set both sliders to **1**. Snowflakes drift with the wind and disappear under cover.
