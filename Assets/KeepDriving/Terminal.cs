@@ -73,6 +73,7 @@ internal sealed class TerminalScreen
     private readonly ScrollView _transcript;
     private readonly TextField _command;
     private readonly Terminal _activeTerminal;
+    private bool _scrollQueued;
 
     public bool IsOpen { get; private set; }
 
@@ -115,6 +116,7 @@ internal sealed class TerminalScreen
         _overlay.Add(screen);
 
         var heading = new VisualElement();
+        heading.style.flexShrink = 0;
         heading.style.flexDirection = FlexDirection.Row;
         heading.style.justifyContent = Justify.SpaceBetween;
         heading.style.alignItems = Align.Center;
@@ -131,12 +133,18 @@ internal sealed class TerminalScreen
         heading.Add(MakeLabel("ESC  Close", Accent, 12));
 
         _transcript = new ScrollView(ScrollViewMode.Vertical);
+        // Only the transcript takes the space left between the header and command row.
+        _transcript.style.flexBasis = 0;
         _transcript.style.flexGrow = 1;
+        _transcript.style.minHeight = 0;
+        _transcript.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => QueueScrollToBottom());
+        _transcript.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => QueueScrollToBottom());
         _transcript.style.paddingLeft = _transcript.style.paddingRight = 16;
         _transcript.style.paddingTop = 12;
         screen.Add(_transcript);
 
         var commandRow = new VisualElement();
+        commandRow.style.flexShrink = 0;
         commandRow.style.flexDirection = FlexDirection.Row;
         commandRow.style.alignItems = Align.Center;
         commandRow.style.paddingLeft = commandRow.style.paddingRight = 16;
@@ -201,6 +209,7 @@ internal sealed class TerminalScreen
         if (command.Equals("help", StringComparison.OrdinalIgnoreCase))
         {
             AppendLine("help  Show available commands.", Text);
+            AppendLine("status  Show the current status.", Text);
             AppendLine("exit  Close the terminal.", Text);
         }
         else if (command.Equals("status", StringComparison.OrdinalIgnoreCase)) 
@@ -225,9 +234,11 @@ internal sealed class TerminalScreen
             ? $"{chargeWh:0.#} Wh ({chargeWh / capacityWh:P0})"
             : $"{chargeWh:0.#} Wh";
 
-        AppendLine("Capacity: " + CapacityText, Text);
-        AppendLine("Power Draw: " + PowerDrawText, Text);
-        AppendLine("Charge: " + ChargeText, Text);  
+        string line ="Capacity: " + CapacityText;
+        line += "  Power Draw: " + PowerDrawText;
+        line += "  Charge: " + ChargeText;
+
+        AppendLine(line, Text);
     }
 
     private void AppendLine(string text, Color color)
@@ -235,10 +246,27 @@ internal sealed class TerminalScreen
         if (_transcript.childCount >= TranscriptLimit)
             _transcript.RemoveAt(0);
         var line = MakeLabel(text, color, 16);
+        line.style.flexShrink = 0;
         _transcript.Add(line);
+        QueueScrollToBottom();
+    }
+
+    private void QueueScrollToBottom()
+    {
+        if (_scrollQueued)
+        {
+            return;
+        }
+
+        _scrollQueued = true;
         _transcript.schedule.Execute(() =>
         {
-            if (IsOpen && line.parent == _transcript.contentContainer) _transcript.ScrollTo(line);
+            _scrollQueued = false;
+            if (IsOpen)
+            {
+                // The scroller range reflects the latest content and viewport layout.
+                _transcript.verticalScroller.value = _transcript.verticalScroller.highValue;
+            }
         });
     }
 
