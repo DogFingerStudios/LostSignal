@@ -153,7 +153,7 @@ namespace KeepDriving
                 Mathf.Clamp(_viewCenter.y - height * .5f, 0f, YanorraMap.WorldSize - height), width, height);
         }
 
-        public void Draw(Vector3 player, float heading)
+        public void Draw(Vector3 player, float heading, MissionManager missions = null)
         {
             if (Event.current.type != EventType.Repaint) return;
             if (_label == null)
@@ -212,6 +212,7 @@ namespace KeepDriving
                 Vector2 position = _stream.ToMapPosition(marker.Position);
                 if (Contains(world, position)) marker.Draw(Project(position, map, world));
             }
+            missions?.DrawMapObjectives(map, world, false);
             if (!_playerArrow)
             {
                 _playerArrow = Minimap.CreateIcon("World map player arrow", true);

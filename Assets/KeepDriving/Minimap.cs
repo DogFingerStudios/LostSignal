@@ -86,7 +86,7 @@ namespace KeepDriving
             range = nextRange;
         }
 
-        public void Draw(Vector3 position, float heading)
+        public void Draw(Vector3 position, float heading, MissionManager missions = null)
         {
             if (!isActiveAndEnabled || Event.current.type != EventType.Repaint) return;
             if (!arrow) Initialize();
@@ -124,6 +124,10 @@ namespace KeepDriving
                 Vector2 delta = Project(marker.Position, map) - map.center;
                 delta /= Mathf.Max(1f, EdgeRatio(delta, map, marker.Size * .5f + 2f));
                 marker.Draw(map.center + delta);
+            }
+            if (hasMap)
+            {
+                missions?.DrawMapObjectives(map, world, true);
             }
             DrawIcon(arrow, Project(position, map), 18, heading, Mint);
 

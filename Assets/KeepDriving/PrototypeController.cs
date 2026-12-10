@@ -8,6 +8,7 @@ namespace KeepDriving
     {
         public TerrainStream terrainStream;
         [SerializeField] private LoadingScreen loadingScreen;
+        [SerializeField] private MissionManager missionManager;
 
         public CharacterController player;
         [SerializeField] private BatteryItemEntity batteryPrefab;
@@ -1374,7 +1375,7 @@ namespace KeepDriving
                 if (Event.current.type == EventType.Repaint)
                 {
                     worldMap.Draw(driving ? car.position : player.transform.position,
-                        driving ? car.rotation.eulerAngles.y : player.transform.eulerAngles.y);
+                        driving ? car.rotation.eulerAngles.y : player.transform.eulerAngles.y, missionManager);
                 }
 
                 return;
@@ -1385,13 +1386,10 @@ namespace KeepDriving
                 return;
             }
 
-            GUI.Box(new Rect(16, 16, 650, 80), driving
-                ? "DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   = / - minimap"
-                : "WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   F pick up   ·   = / - minimap");
-
+            missionManager?.DrawHud();
             if (driving)
             {
-                GUI.Box(new Rect(16, 104, 200, 30), $"{carVelocity.magnitude * 3.6f:0} km/h" + (skidding ? "   SKIDDING" : ""));
+                GUI.Box(new Rect(Screen.width - 216, 16, 200, 30), $"{carVelocity.magnitude * 3.6f:0} km/h" + (skidding ? "   SKIDDING" : ""));
             }
             
             Vector3 position = driving ? car.transform.position : player.transform.position;
@@ -1402,7 +1400,7 @@ namespace KeepDriving
                 {
                     float heading = view ? view.transform.eulerAngles.y
                         : (driving ? car.rotation.eulerAngles.y : player.transform.eulerAngles.y);
-                    minimap.Draw(position, heading);
+                    minimap.Draw(position, heading, missionManager);
                 }
                 if (!driving)
                 {
@@ -1415,7 +1413,7 @@ namespace KeepDriving
 
             if (terrainStream && terrainStream.GetTile(position) is Vector2Int tile)
             {
-                GUI.Box(new Rect(16, driving ? 142 : 104, 200, 30), $"Tile ({tile.x}, {tile.y})");
+                GUI.Box(new Rect(Screen.width - 216, driving ? 54 : 16, 200, 30), $"Tile ({tile.x}, {tile.y})");
             }
 
             if (!driving && Terminal.FindNearby(position))
@@ -1427,6 +1425,22 @@ namespace KeepDriving
                 GUI.Box(new Rect(Screen.width / 2 - 90, Screen.height / 2 + 40, 180, 32), "Press E to enter car");
             }
 
+            DrawGameplayHelp();
+        }
+
+        private void DrawGameplayHelp()
+        {
+            if (Keyboard.current?.periodKey.isPressed != true)
+            {
+                return;
+            }
+
+            float width = Mathf.Min(690f, Screen.width - 32f);
+            var bounds = new Rect((Screen.width - width) * .5f, (Screen.height - 112f) * .5f, width, 112f);
+            var style = new GUIStyle(GUI.skin.box) { wordWrap = true };
+            GUI.Box(bounds, driving
+                ? "HELP  ·  DRIVING   |   W accelerate   ·   S brake/reverse   ·   A/D steer   ·   Shift boost   ·   Space handbrake\nMouse look   ·   RMB horn   ·   E leave   ·   ` camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   = / - minimap"
+                : "HELP  ·  WALKING   |   WASD move   ·   Shift sprint   ·   Mouse look   ·   Space jump\nE enter nearby car   ·   ` switch camera   ·   Esc pause\nI receiver   ·   P pager   ·   M map   ·   B inventory   ·   F pick up   ·   = / - minimap", style);
         }
 
         bool WaitingForTerrain => terrainStream != null && terrainStream.HasSource && !terrainStream.InitialWindowReady;

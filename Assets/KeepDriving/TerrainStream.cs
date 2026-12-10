@@ -346,6 +346,49 @@ namespace KeepDriving
             return heightOffset;
         }
 
+        internal bool TryGetMissionSite(string id, out Vector2 position)
+        {
+            if (_sites != null)
+            {
+                foreach (var points in _sites.Values)
+                {
+                    foreach (var point in points)
+                    {
+                        if (string.Equals(point.Id, id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            position = new Vector2((float)point.East, (float)point.North);
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            position = default;
+            return false;
+        }
+
+        internal bool TryGetMissionGround(Vector2 mapPosition, out Vector3 position)
+        {
+            position = default;
+            if (mapPosition.x < 0f || mapPosition.y < 0f ||
+                mapPosition.x > YanorraMap.WorldSize || mapPosition.y > YanorraMap.WorldSize)
+            {
+                return false;
+            }
+
+            var key = new Vector2Int(YanorraMap.TileIndex(mapPosition.x), YanorraMap.TileIndex(mapPosition.y));
+            if (!_tiles.TryGetValue(key, out var terrain))
+            {
+                return false;
+            }
+
+            float x = mapPosition.x - key.x * TileSize;
+            float z = mapPosition.y - key.y * TileSize;
+            float height = terrain.terrainData.GetInterpolatedHeight(x / TileSize, z / TileSize);
+            position = terrain.GetPosition() + new Vector3(x, height, z);
+            return true;
+        }
+
         internal Vector2 ToMapPosition(Vector3 position) => new Vector2(
             _originTile.x * TileSize + (position.x - _origin.x),
             _originTile.y * TileSize + (position.z - _origin.z));

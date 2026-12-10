@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 0ec1176bfeb842d1aa05a97ed57ed061, type: 3}
+  m_Name: FieldCheckReturnToStart
+  title: Return to the starting point
+  kind: 1
+  siteId:
+  mapPosition: {x: 74326.85677394, y: 101172.44701109}
+  arrivalRadius: 7
+  timeLimit: 90
+  item: {fileID: 0}
+  quantity: 1

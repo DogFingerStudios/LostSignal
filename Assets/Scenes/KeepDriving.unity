@@ -680,6 +680,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc46403d60cc7cd478abc18c49dd6dd9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.PrototypeController
+  missionManager: {fileID: 2081700002}
   batteryPrefab: {fileID: 11400000, guid: 9b9f30a536034e0e9350bfbff4b06c33, type: 3}
   terrainStream: {fileID: 919439685}
   loadingScreen: {fileID: 2100000027}
@@ -1904,6 +1905,35 @@ MonoBehaviour:
   shelterLayers:
     serializedVersion: 2
     m_Bits: 4294967291
+--- !u!1 &2081700000
+GameObject:
+  m_ObjectHideFlags: 0
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2081700001}
+  - component: {fileID: 2081700002}
+  m_Layer: 0
+  m_Name: MissionManager
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &2081700001
+Transform:
+  m_GameObject: {fileID: 2081700000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+--- !u!114 &2081700002
+MonoBehaviour:
+  m_GameObject: {fileID: 2081700000}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: d30a318ace25478794ea19d1d282ea93, type: 3}
+  m_EditorClassIdentifier: Assembly-CSharp::KeepDriving.MissionManager
+  player: {fileID: 2055955586}
+  terrain: {fileID: 919439685}
+  initialMission: {fileID: 11400000, guid: 50277178c17345f5a422475cc99e221f, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1921,3 +1951,4 @@ SceneRoots:
   - {fileID: 2100000002}
   - {fileID: 516846076}
   - {fileID: 2100000101}
+  - {fileID: 2081700001}
