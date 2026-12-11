@@ -6,9 +6,12 @@ namespace KeepDriving
     internal sealed class MissionWorldMarker
     {
         private const int RingSegments = 64;
+        private const int OrbitBlockCount = 10;
+        private const float OrbitDegreesPerSecond = 32f;
         private readonly GameObject root;
         private readonly Transform arrow;
         private readonly LineRenderer ring;
+        private readonly Transform[] orbitBlocks = new Transform[OrbitBlockCount];
         private readonly Vector3[] ringPoints = new Vector3[RingSegments];
         private float nextSample;
 
@@ -20,6 +23,21 @@ namespace KeepDriving
             ring.loop = true;
             ring.positionCount = RingSegments;
             ring.enabled = false;
+
+            for (int index = 0; index < orbitBlocks.Length; index++)
+            {
+                var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                block.name = "Orbiting arrival block";
+                block.transform.SetParent(root.transform, false);
+                var collider = block.GetComponent<BoxCollider>();
+                collider.enabled = false;
+                Object.Destroy(collider);
+                var renderer = block.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                orbitBlocks[index] = block.transform;
+            }
 
             arrow = new GameObject("Bobbing arrow").transform;
             arrow.SetParent(root.transform, false);
@@ -54,8 +72,39 @@ namespace KeepDriving
                 }
             }
 
+            if (root.activeSelf)
+            {
+                UpdateOrbit(terrain, destination, radius);
+            }
+
             arrow.localPosition = Vector3.up * (3.2f + Mathf.Sin(Time.time * 2.6f) * .38f);
             arrow.localRotation = Quaternion.Euler(0f, Time.time * 36f, 0f);
+        }
+
+        private void UpdateOrbit(TerrainStream terrain, Vector2 destination, float radius)
+        {
+            float phase = (Time.time * OrbitDegreesPerSecond % 360f) * Mathf.Deg2Rad;
+            float scale = Mathf.Min(radius, 3.5f);
+            var dimensions = new Vector3(scale * .10f, scale * .005f, scale * .20f);
+            for (int index = 0; index < orbitBlocks.Length; index++)
+            {
+                Transform block = orbitBlocks[index];
+                float angle = phase + index * (2f * Mathf.PI / OrbitBlockCount);
+                var offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius * .82f);
+                Vector3 ground = default;
+                bool visible = ring.enabled && terrain.TryGetMissionGround(destination + offset, out ground);
+                if (block.gameObject.activeSelf != visible)
+                {
+                    block.gameObject.SetActive(visible);
+                }
+
+                if (visible)
+                {
+                    block.position = ground + Vector3.up * (.22f + dimensions.y * .5f);
+                    block.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
+                    block.localScale = dimensions;
+                }
+            }
         }
 
         private bool UpdateRing(TerrainStream terrain, Vector2 destination, Vector3 center, float radius)

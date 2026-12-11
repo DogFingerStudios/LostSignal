@@ -3,15 +3,20 @@
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
+  m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0ec1176bfeb842d1aa05a97ed57ed061, type: 3}
   m_Name: FieldCheckVisitNode
+  m_EditorClassIdentifier: 
   title: Reach HC-VE-GQK-08
   kind: 0
   siteId: '{77c7d780-3af9-4eba-a37b-145ad0260433}'
   mapPosition: {x: 0, y: 0}
-  arrivalRadius: 7
+  arrivalRadius: 5
   timeLimit: 60
   item: {fileID: 0}
   quantity: 1

@@ -68,6 +68,44 @@ namespace KeepDriving
 
         public bool Contains(Vector2 point) => _areas.Exists(area => area.Contains(point));
 
+        // Detail instances can scatter anywhere within a cell. Clear the whole cell
+        // when its enclosing circle reaches a clearing, including narrow polygons.
+        public bool IntersectsDetailCell(Vector2 center, float cellWidth, float cellHeight)
+        {
+            float radiusSquared = (cellWidth * cellWidth + cellHeight * cellHeight) * .25f;
+            float radius = Mathf.Sqrt(radiusSquared);
+            foreach (var area in _areas)
+            {
+                if (center.x < area.Bounds.xMin - radius || center.x > area.Bounds.xMax + radius ||
+                    center.y < area.Bounds.yMin - radius || center.y > area.Bounds.yMax + radius)
+                {
+                    continue;
+                }
+
+                if (area.Contains(center))
+                {
+                    return true;
+                }
+
+                foreach (var ring in area.Rings)
+                {
+                    for (int i = 1; i < ring.Length; i++)
+                    {
+                        Vector2 edge = ring[i] - ring[i - 1];
+                        float lengthSquared = edge.sqrMagnitude;
+                        Vector2 offset = center - ring[i - 1];
+                        float along = lengthSquared > 0f ? Mathf.Clamp01(Vector2.Dot(offset, edge) / lengthSquared) : 0f;
+                        if ((offset - edge * along).sqrMagnitude <= radiusSquared)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private void ReadPolygons(TextAsset asset, Func<XElement, float?> getChance)
         {
             using var reader = JsonReaderWriterFactory.CreateJsonReader(asset.bytes, XmlDictionaryReaderQuotas.Max);

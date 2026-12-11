@@ -970,8 +970,10 @@ namespace KeepDriving
             for (int x = 0; x < width; x++)
             {
                 Vector2 point = origin + new Vector2((x + .5f) / width, (z + .5f) / height) * TileSize;
-                if (_siteClearings.Contains(point))
+                if (_siteClearings.IntersectsDetailCell(point, TileSize / (float)width, TileSize / (float)height))
+                {
                     clearedCells.Add(new Vector2Int(x, z));
+                }
             }
 
             if (clearedCells.Count == 0) return;
@@ -984,9 +986,14 @@ namespace KeepDriving
             }
         }
 
-        private bool ExcludeVegetation(Vector2Int key, Vector2 point)
+        private bool ExcludeVegetation(Vector2Int key, Vector2 point, float detailCellSize = 0f)
         {
-            if (_siteClearings != null && _siteClearings.Contains(point)) return true;
+            if (_siteClearings != null && (detailCellSize > 0f
+                ? _siteClearings.IntersectsDetailCell(point, detailCellSize, detailCellSize)
+                : _siteClearings.Contains(point)))
+            {
+                return true;
+            }
             var spawn = new Vector2((float)_spawn.East, (float)_spawn.North);
             if ((point - spawn).sqrMagnitude < 12f * 12f) return true;
             foreach (var route in _landRoutes)
@@ -1161,8 +1168,9 @@ namespace KeepDriving
             _pendingGrassPatch = nearestPatch;
             int nearestResolution = nearestState.Resolution;
             CancellationToken token = _shutdown.Token;
+            float detailCellSize = TileSize / (float)nearestResolution;
             _pendingGrass = Task.Run(() => _grassland.GenerateGrass(nearestKey, nearestResolution, nearestPatch,
-                _grassVariantWeights, point => ExcludeVegetation(nearestKey, point), token), token);
+                _grassVariantWeights, point => ExcludeVegetation(nearestKey, point, detailCellSize), token), token);
         }
 
         internal void ApplyGrassWind(float wind)
