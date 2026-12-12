@@ -644,8 +644,9 @@ namespace KeepDriving
             engineLoad = underThrottle ? Mathf.Lerp(.2f, 1f, Mathf.InverseLerp(0f, 8f, acceleration)) : 0f;
             boosting = underThrottle && boostHeld;
             onPavement = !terrainStream || !terrainStream.HasSource || onRoute;
-            float yawRate = carGrounded ? carMotion.YawRate(steering, longitudinalSpeed, traction, handbrake) : 0f;
-            float heading = car.rotation.eulerAngles.y + yawRate * dt;
+            float requestedYawRate = carMotion.YawRate(steering, longitudinalSpeed, traction, handbrake);
+            float yawRate = 0f;
+            float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg + requestedYawRate * dt;
             Quaternion flat = Quaternion.Euler(0f, heading, 0f);
             Vector3 position = car.position;
             Vector3 next = position + carVelocity * dt;
@@ -655,10 +656,12 @@ namespace KeepDriving
             float gravity = Physics.gravity.y * carMotion.GravityMultiplier;
             float predictedHeight = position.y + (carVerticalSpeed + .5f * gravity * dt) * dt;
             Quaternion rotation = car.rotation;
-            if (GroundPose(activeTruck, next, flat, 1f - Mathf.Exp(-10f * dt), out float supportHeight, out Quaternion supportRotation)
-                && carMotion.HasGroundContact(supportHeight, predictedHeight, carGrounded, carVelocity.magnitude))
+            bool hasSupport = GroundPose(activeTruck, next, flat, 1f - Mathf.Exp(-10f * dt),
+                out float supportHeight, out Quaternion supportRotation);
+            if (hasSupport && carMotion.HasGroundContact(supportHeight, predictedHeight, carGrounded, carVelocity.magnitude))
             {
                 next.y = supportHeight;
+                yawRate = requestedYawRate;
                 rotation = supportRotation;
                 carVerticalSpeed = carGrounded ? (supportHeight - position.y) / dt : 0f;
                 carGrounded = true;
@@ -668,6 +671,12 @@ namespace KeepDriving
                 next.y = predictedHeight;
                 carVerticalSpeed += gravity * dt;
                 carGrounded = false;
+                if (hasSupport)
+                {
+                    float clearance = Mathf.Max(position.y, predictedHeight) - supportHeight;
+                    yawRate = requestedYawRate * carMotion.NearGroundSteering(clearance);
+                    rotation = Quaternion.AngleAxis(yawRate * dt, Vector3.up) * car.rotation;
+                }
             }
 
             float rollingDistance = 0f;
@@ -700,8 +709,9 @@ namespace KeepDriving
             car.MovePosition(next);
             UpdateSnowTireTracks(position, next, rotation);
 
-            Vector3 headingForward = flat * Vector3.forward;
-            float lateralSpeed = Vector3.Dot(carVelocity, flat * Vector3.right);
+            Vector3 headingForward = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
+            Vector3 headingRight = Vector3.Cross(Vector3.up, headingForward);
+            float lateralSpeed = Vector3.Dot(carVelocity, headingRight);
             float slip = Mathf.Atan2(Mathf.Abs(lateralSpeed), Mathf.Abs(Vector3.Dot(carVelocity, headingForward)) + .1f);
             skidding = driving && carGrounded && carVelocity.sqrMagnitude > 25f
                 && Mathf.Abs(lateralSpeed) > 1.25f && slip > 7f * Mathf.Deg2Rad;

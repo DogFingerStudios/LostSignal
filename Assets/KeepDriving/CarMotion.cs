@@ -106,6 +106,12 @@ namespace KeepDriving
             return steer * authority * traction * Mathf.Clamp(longitudinalSpeed / Mathf.Max(fullSteeringSpeed, Mathf.Epsilon), -1f, 1f);
         }
 
+        // Small gaps over rough terrain should not cut steering out entirely.
+        public float NearGroundSteering(float heightAboveSupport)
+        {
+            return 1f - Mathf.InverseLerp(.12f, .55f, heightAboveSupport);
+        }
+
         public bool HasGroundContact(float supportHeight, float ballisticHeight, bool wasGrounded, float speed)
         {
             float tolerance = wasGrounded && speed < lowSpeedContactLimit ? lowSpeedContactTolerance : contactTolerance;
